@@ -58,6 +58,13 @@ Otros cambios en el programa:
 
 Probado en la copia del juego instalado: el menú muestra las 9 entradas, y las partidas se ven bien a 1600x900, 2560x1440 y 1280x720 (capturas en pruebas/). Sin comprobar: el mapa completo (sección 2 de accelMap) en resoluciones menores que la mayor.
 
+## 10. Mapa a pantalla completa — probado en el juego
+- accelMap.ini (que `FUN_00450620` vuelve a leer en cada cambio de modo, con la sección en `push 2` de 0x450757): `Size` escala la posición de ciudades y clics; el fotograma `[ANIMk]` dibuja la textura sin escalarla (la recorta).
+- Regla: imagen = fotograma = Size = resolución real.
+- Código nuevo `mapsec` (0x71C9BC, desvío en 0x450757): carga `[SCREEN(3+i)]` para la entrada `i` cuyo ancho y alto coinciden con los actuales; si no hay ninguna, la sección 2.
+- Archivos: `[SCREEN(3+i)]/[ANIM(3+i)]` en accelMap.ini, `[TEX(30100+i)]` en textures.ini, los IDs añadidos a `scrollmaps.ini [TEXLIST30000]` y `images/Vollansichtskarte_WxH.bmp` (el original 2400x1800 estirado).
+- Detalle completo en DOCUMENTACION_TECNICA.md, apartado 23.
+
 ## 8. Por qué antes no cabían más de tres casillas (superado por el apartado 9)
 - Las piezas del marco son elementos de interfaz (vtable 0x66b658, constructor 0x401060). Posición: vfunc 0x64 (0x402070) escribe +0x14/+0x18. Tamaño: vfunc 0x44/0x48 (0x401f70/0x401f90) → GetSize 0x402340, que lo calcula **a partir de los fotogramas de su animación** (+0x94, +0xa4, +0xa8), es decir, del `Frame0` de screenGame.ini. No hay forma de fijar el ancho de la barra mientras se juega.
 - FUN_00450620 coloca la columna derecha (+0x808, +0xc40, +0xb68) en `ancho de la barra` y FUN_00450bc0 reparte los botones en `ancho de la barra / 6`.

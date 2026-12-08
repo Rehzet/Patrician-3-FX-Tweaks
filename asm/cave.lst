@@ -116,3 +116,21 @@
   71c9b0:  8b 86 90 0a 00 00      mov    eax,DWORD PTR [esi+0xa90]
   71c9b6:  68 cc 06 45 00         push   0x4506cc
   71c9bb:  c3                     ret
+  71c9bc:  a1 d0 27 6e 00         mov    eax,ds:0x6e27d0
+  71c9c1:  8b 15 d4 27 6e 00      mov    edx,DWORD PTR ds:0x6e27d4
+  71c9c7:  31 c9                  xor    ecx,ecx
+  71c9c9:  3b 0d fc cb 71 00      cmp    ecx,DWORD PTR ds:0x71cbfc
+  71c9cf:  73 15                  jae    0x71c9e6
+  71c9d1:  3b 04 cd 00 cc 71 00   cmp    eax,DWORD PTR [ecx*8+0x71cc00]
+  71c9d8:  75 09                  jne    0x71c9e3
+  71c9da:  3b 14 cd 04 cc 71 00   cmp    edx,DWORD PTR [ecx*8+0x71cc04]
+  71c9e1:  74 08                  je     0x71c9eb
+  71c9e3:  41                     inc    ecx
+  71c9e4:  eb e3                  jmp    0x71c9c9
+  71c9e6:  b9 ff ff ff ff         mov    ecx,0xffffffff
+  71c9eb:  8d 41 03               lea    eax,[ecx+0x3]
+  71c9ee:  50                     push   eax
+  71c9ef:  51                     push   ecx
+  71c9f0:  89 e1                  mov    ecx,esp
+  71c9f2:  68 5c 07 45 00         push   0x45075c
+  71c9f7:  c3                     ret

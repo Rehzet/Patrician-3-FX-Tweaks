@@ -139,4 +139,27 @@ resize:
         mov eax, [esi+0xa90]
         push 0x4506cc
         ret
+
+/* mapsec: jumped to from 0x450757 (push 2 / push ecx / mov ecx,esp before loading
+   accelMap.ini). Picks section 3+i for the table entry that matches the current
+   width/height, so each resolution gets its own full-screen map; 2 if none. */
+mapsec:
+        mov eax, [WIDTH]
+        mov edx, [HEIGHT]
+        xor ecx, ecx
+20:     cmp ecx, [NADDR]
+        jae 22f
+        cmp eax, [ecx*8+TBL]
+        jne 21f
+        cmp edx, [ecx*8+TBL+4]
+        je 23f
+21:     inc ecx
+        jmp 20b
+22:     mov ecx, -1
+23:     lea eax, [ecx+3]
+        push eax
+        push ecx
+        mov ecx, esp
+        push 0x45075c
+        ret
 cave_end:

@@ -36,9 +36,9 @@ const TBL_VA := 0x71cc00     # {width, height} x 16
 const LBLPTR_VA := 0x71cc80  # pointer to each menu text x 16
 const LBLSTR_VA := 0x71ccc0  # menu texts, 12 bytes each
 
-## asm/cave.S assembled at 0x71c880 (316 bytes): select +0x00, next +0x27, prev +0x32,
-## available +0x3d, setdepth +0x57, arrows +0x7b, resize +0xd3.
-const CAVE_HEX := "8b44240485c07d0231c08b15fccb710039d07c038d42ff89410451e85b000000598b4104c204008b41044050e8cfffffffc38b41044850e8c4ffffffc38b44240485c07c0d3b05fccb71007d05b001c2040031c0c204008b44240485c07d0231c083f8017e05b80100000089410851e807000000598b4108c2040053565789ce31db8b460485c07e0383cb018b15fccb71004a39d07d0383cb028b460885c07e0383cb0483f8017d0383cb0831ff8b4cbe0c85c9741389d889fa5189d1d3e85983e001508b01ff50344783ff047cdf5f5e5bc3608b3dd0276e0081ef1c0100008b1dd4276e0081eb580200008d8e900a00008b81a000000085c074098b0085c074038978088d8ef00d00008b81a000000085c074098b0085c0740389580c8d8ef00d00006858020000578b01ff5078618b86900a000068cc064500c3"
+## asm/cave.S assembled at 0x71c880 (376 bytes): select +0x00, next +0x27, prev +0x32,
+## available +0x3d, setdepth +0x57, arrows +0x7b, resize +0xd3, mapsec +0x13c.
+const CAVE_HEX := "8b44240485c07d0231c08b15fccb710039d07c038d42ff89410451e85b000000598b4104c204008b41044050e8cfffffffc38b41044850e8c4ffffffc38b44240485c07c0d3b05fccb71007d05b001c2040031c0c204008b44240485c07d0231c083f8017e05b80100000089410851e807000000598b4108c2040053565789ce31db8b460485c07e0383cb018b15fccb71004a39d07d0383cb028b460885c07e0383cb0483f8017d0383cb0831ff8b4cbe0c85c9741389d889fa5189d1d3e85983e001508b01ff50344783ff047cdf5f5e5bc3608b3dd0276e0081ef1c0100008b1dd4276e0081eb580200008d8e900a00008b81a000000085c074098b0085c074038978088d8ef00d00008b81a000000085c074098b0085c0740389580c8d8ef00d00006858020000578b01ff5078618b86900a000068cc064500c3a1d0276e008b15d4276e0031c93b0dfccb710073153b04cd00cc710075093b14cd04cc7100740841ebe3b9ffffffff8d4103505189e1685c074500c3"
 
 ## Old functions of the menu's mode object, replaced by a jump to the new code.
 const HOOKS := [
@@ -48,6 +48,7 @@ const HOOKS := [
 	{"va": 0x4296d0, "to": 0x3d, "orig": "8b44240485c0", "what": "¿disponible? (FUN_004296d0)"},
 	{"va": 0x4295f0, "to": 0x57, "orig": "8b44240453bb", "what": "profundidad de color (FUN_004295f0)"},
 	{"va": 0x429760, "to": 0x7b, "orig": "83ec188b4108", "what": "activar botones (FUN_00429760)"},
+	{"va": 0x450757, "to": 0x13c, "orig": "6a02518bcc", "what": "mapa a pantalla completa: sección de accelMap.ini propia de cada resolución (FUN_00450620)"},
 ]
 
 ## The five places that turn the menu index into width/height now read the table.
@@ -207,7 +208,7 @@ static func patch_exe(src: PackedByteArray, entries: Array) -> Dictionary:
 
 	# 1) new code
 	_put(d, CAVE_VA, CAVE_HEX.hex_decode())
-	res.changes.append({"what": "código nuevo del menú y del marco (316 bytes en 0x71c880)"})
+	res.changes.append({"what": "código nuevo del menú, del marco y del mapa (376 bytes en 0x71c880)"})
 	# 2) hooks
 	for h in HOOKS:
 		_put(d, h.va, _jmp(h.va, CAVE_VA + int(h.to)))
@@ -282,20 +283,105 @@ static func ini_rules(entries: Array) -> Dictionary:
 	var bw := m.x - SIDE_PANEL_W
 	var ph := m.y - TOP_ROWS
 	return {
+		# [SCREEN2]/[ANIM2]/[TEX30024] keep the game's own 1280 x 1024 values: the new
+		# code gives every resolution its own map section (see map_* below).
 		"accelMap.ini": {
-			"SCREEN2": {"Size": "%d %d" % [m.x, m.y]},
-			"ANIM2": {"Frame0": "30024 0 0 0 0 %d %d 0" % [m.x, m.y]},
+			"SCREEN2": {"Size": "1280 1024"},
+			"ANIM2": {"Frame0": "30024 0 0 0 0 1280 1024 0"},
 		},
 		"textures.ini": {
 			"TEX9": {"TextureFile": "images/HauptscreenE1280.bmp", "OffsetNSize0": "0 0 %d %d" % [SIDE_PANEL_W, ph]},
 			"TEX11": {"TextureFile": "images/HauptscreenA1280.bmp", "OffsetNSize0": "0 0 %d %d" % [bw, BAR_H]},
-			"TEX30024": {"TextureFile": "images/Vollansichtskarte1280.bmp", "OffsetNSize0": "0 0 %d %d" % [m.x, m.y]},
+			"TEX30024": {"TextureFile": "images/Vollansichtskarte1280.bmp", "OffsetNSize0": "0 0 1280 1024"},
 		},
 		"screenGame.ini": {
 			"ANIM42": {"Frame0": "11 0 0 0 0 %d %d 0" % [bw, BAR_H]},
 			"ANIM44": {"Frame0": "9 0 0 0 0 %d %d 0" % [SIDE_PANEL_W, ph], "Pos": "%d %d" % [bw, TOP_ROWS]},
 		},
 	}
+
+
+# ---------------------------------------------------------------- full-screen map
+## The full-screen sea chart is accelMap.ini's screen: its Size sets where the towns
+## are drawn and clicked, and its ANIM frame draws the texture 1:1 (cropped, never
+## scaled). So each resolution gets a section of its own, [SCREEN3+i]/[ANIM3+i], with
+## a texture [TEX30100+i] of exactly that size; the new code (mapsec, hooked at
+## 0x450757) loads the section that matches the current width/height.
+const MAP_SECTION_BASE := 3
+const MAP_TEX_BASE := 30100
+
+
+static func map_image_name(w: int, h: int) -> String:
+	return "Vollansichtskarte_%dx%d.bmp" % [w, h]
+
+
+static func map_accel_block(entries: Array) -> String:
+	var t := ""
+	for i in range(1, entries.size()):
+		var e: Dictionary = entries[i]
+		var k := MAP_SECTION_BASE + i
+		t += "\r\n[SCREEN%d]\r\nCount=0\r\nSize=%d %d\r\nType=normal\r\nAnimBGID=%d\r\nFontID=2\r\n" % [k, e.w, e.h, k]
+		t += "\r\n[ANIM%d]\r\nCount=1\r\nFrameCount0=1\r\nFrame0=%d 0 0 0 0 %d %d 0\r\nTimerCount=1\r\nTimers=./scripts/accelMap.ini\r\nTimerIDs=0\r\n" % [k, MAP_TEX_BASE + i, e.w, e.h]
+	return t
+
+
+static func map_texture_block(entries: Array) -> String:
+	var t := ""
+	for i in range(1, entries.size()):
+		var e: Dictionary = entries[i]
+		t += "\r\n[TEX%d]\r\nTextureFile=images/%s\r\nUseAlpha=false\r\nCount=1\r\nOffsetNSize0=0 0 %d %d\r\n" % [MAP_TEX_BASE + i, map_image_name(e.w, e.h), e.w, e.h]
+	return t
+
+
+## Appends text after the file's last line, keeping CRLF.
+static func append_ini(src: PackedByteArray, block: String) -> PackedByteArray:
+	var n := src.size()
+	while n > 0 and (src[n - 1] == 10 or src[n - 1] == 13):
+		n -= 1
+	var out := src.slice(0, n)
+	out.append_array(("\r\n" + block).to_ascii_buffer())
+	return out
+
+
+## scrollmaps.ini [TEXLIST30000] lists the textures the sea chart loads: the map
+## textures are added to it (Count and IDs).
+static func edit_scrollmaps(src: PackedByteArray, entries: Array) -> Dictionary:
+	var section := ""
+	var count_done := false
+	var ids_done := false
+	var extra := []
+	for i in range(1, entries.size()):
+		extra.append(str(MAP_TEX_BASE + i))
+	var out := PackedByteArray()
+	var start := 0
+	var n := src.size()
+	while start < n:
+		var end := start
+		while end < n and src[end] != 10:
+			end += 1
+		var line := src.slice(start, end)
+		var has_cr := line.size() > 0 and line[line.size() - 1] == 13
+		var body := line.slice(0, line.size() - 1) if has_cr else line
+		var t := body.get_string_from_ascii().strip_edges()
+		if t.begins_with("[") and t.ends_with("]"):
+			section = t.substr(1, t.length() - 2)
+		elif section == "TEXLIST30000" and t.begins_with("Count="):
+			body = ("Count=%d" % (int(t.substr(6)) + extra.size())).to_ascii_buffer()
+			count_done = true
+		elif section == "TEXLIST30000" and t.begins_with("IDs="):
+			var ids := t.substr(4).split(" ", false)
+			for x in extra:
+				if not ids.has(x):
+					ids.append(x)
+			body = ("IDs=" + " ".join(ids)).to_ascii_buffer()
+			ids_done = true
+		out.append_array(body)
+		if has_cr:
+			out.append(13)
+		if end < n:
+			out.append(10)
+		start = end + 1
+	return {"data": out, "ok": count_done and ids_done}
 
 
 ## Works on raw bytes so the files' own Latin-1 characters and line ends stay.
@@ -402,11 +488,17 @@ static func resize_bmp8(d: PackedByteArray, nw: int, nh: int, mode: String = "st
 
 static func image_rules(entries: Array) -> Array:
 	var m := largest(entries)
-	return [
-		{"src": "Vollansichtskarte1280.bmp", "file": "Vollansichtskarte1280.bmp", "w": m.x, "h": m.y, "mode": "stretch", "what": "mapa a pantalla completa"},
+	var out := [
 		{"src": "HauptscreenA1280.bmp", "file": "HauptscreenA1280.bmp", "w": m.x - SIDE_PANEL_W, "h": BAR_H, "mode": "bar", "what": "barra superior"},
 		{"src": "HauptscreenE1280.bmp", "file": "HauptscreenE1280.bmp", "w": SIDE_PANEL_W, "h": m.y - TOP_ROWS, "mode": "stretch", "what": "panel de abajo a la derecha"},
+		# the game's own map, back at its original size (an older version of the mod enlarged it)
+		{"src": "Vollansichtskarte1280.bmp", "file": "Vollansichtskarte1280.bmp", "w": -1, "h": -1, "mode": "copy", "what": "mapa original"},
 	]
+	# one full-screen map per resolution, the original map stretched to exactly that size
+	for i in range(1, entries.size()):
+		var e: Dictionary = entries[i]
+		out.append({"src": "Vollansichtskarte1280.bmp", "file": map_image_name(e.w, e.h), "w": e.w, "h": e.h, "mode": "stretch", "what": "mapa a pantalla completa"})
+	return out
 
 
 # ---------------------------------------------------------------- registry
@@ -480,9 +572,11 @@ static func build_mod(src_dir: String, out_dir: String, entries: Array, backup_d
 
 	var outputs := {"Patrician3.exe": p.data}
 	var data_dir := src_dir
-	if not FileAccess.file_exists(src_dir.path_join("scripts/accelMap.ini")) and fallback_dir != "":
+	if fallback_dir != "":
+		# the installed game keeps these packed in p2arch0_spa.cpr (and loose copies may be
+		# an older version of this mod), so start from the bundled 1.13 originals
 		data_dir = fallback_dir
-		log.append("✓ El juego tiene sus archivos empaquetados; uso las copias originales incluidas de scripts/ e images/.")
+		log.append("✓ scripts/ e images/ salen de las copias originales 1.13 incluidas.")
 	var rules := ini_rules(entries)
 	for name in rules:
 		var src := _read(data_dir.path_join("scripts").path_join(name))
@@ -495,12 +589,23 @@ static func build_mod(src_dir: String, out_dir: String, entries: Array, backup_d
 			return r
 		log.append("✓ scripts/%s: %d líneas ajustadas" % [name, e.changed])
 		outputs["scripts/" + name] = e.data
+	# full-screen map: a section and a texture per resolution
+	outputs["scripts/accelMap.ini"] = append_ini(outputs["scripts/accelMap.ini"], map_accel_block(entries))
+	outputs["scripts/textures.ini"] = append_ini(outputs["scripts/textures.ini"], map_texture_block(entries))
+	var sm := edit_scrollmaps(_read(data_dir.path_join("scripts/scrollmaps.ini")), entries)
+	if not sm.ok:
+		log.append("✗ No pude añadir los mapas a scripts/scrollmaps.ini")
+		return r
+	outputs["scripts/scrollmaps.ini"] = sm.data
+	log.append("✓ Mapa a pantalla completa: %d secciones en accelMap.ini, %d texturas en textures.ini y scrollmaps.ini" % [entries.size() - 1, entries.size() - 1])
 	for ir in image_rules(entries):
-		var out := resize_bmp8(_read(data_dir.path_join("images").path_join(ir.src)), ir.w, ir.h, ir.mode)
+		var srcbmp := _read(data_dir.path_join("images").path_join(ir.src))
+		var out := srcbmp if ir.mode == "copy" else resize_bmp8(srcbmp, ir.w, ir.h, ir.mode)
 		if out.is_empty():
 			log.append("✗ No pude leer images/" + ir.src)
 			return r
-		log.append("✓ images/%s (%s): %dx%d" % [ir.file, ir.what, ir.w, ir.h])
+		var bi := bmp_info(out)
+		log.append("✓ images/%s (%s): %dx%d" % [ir.file, ir.what, bi.get("w", 0), absi(int(bi.get("h", 0)))])
 		outputs["images/" + ir.file] = out
 	outputs["activar_resoluciones.reg"] = registry_file()
 	log.append("✓ activar_resoluciones.reg (por si alguna profundidad de color sale desactivada)")

@@ -1,0 +1,118 @@
+  71c880:  8b 44 24 04            mov    eax,DWORD PTR [esp+0x4]
+  71c884:  85 c0                  test   eax,eax
+  71c886:  7d 02                  jge    0x71c88a
+  71c888:  31 c0                  xor    eax,eax
+  71c88a:  8b 15 fc cb 71 00      mov    edx,DWORD PTR ds:0x71cbfc
+  71c890:  39 d0                  cmp    eax,edx
+  71c892:  7c 03                  jl     0x71c897
+  71c894:  8d 42 ff               lea    eax,[edx-0x1]
+  71c897:  89 41 04               mov    DWORD PTR [ecx+0x4],eax
+  71c89a:  51                     push   ecx
+  71c89b:  e8 5b 00 00 00         call   0x71c8fb
+  71c8a0:  59                     pop    ecx
+  71c8a1:  8b 41 04               mov    eax,DWORD PTR [ecx+0x4]
+  71c8a4:  c2 04 00               ret    0x4
+  71c8a7:  8b 41 04               mov    eax,DWORD PTR [ecx+0x4]
+  71c8aa:  40                     inc    eax
+  71c8ab:  50                     push   eax
+  71c8ac:  e8 cf ff ff ff         call   0x71c880
+  71c8b1:  c3                     ret
+  71c8b2:  8b 41 04               mov    eax,DWORD PTR [ecx+0x4]
+  71c8b5:  48                     dec    eax
+  71c8b6:  50                     push   eax
+  71c8b7:  e8 c4 ff ff ff         call   0x71c880
+  71c8bc:  c3                     ret
+  71c8bd:  8b 44 24 04            mov    eax,DWORD PTR [esp+0x4]
+  71c8c1:  85 c0                  test   eax,eax
+  71c8c3:  7c 0d                  jl     0x71c8d2
+  71c8c5:  3b 05 fc cb 71 00      cmp    eax,DWORD PTR ds:0x71cbfc
+  71c8cb:  7d 05                  jge    0x71c8d2
+  71c8cd:  b0 01                  mov    al,0x1
+  71c8cf:  c2 04 00               ret    0x4
+  71c8d2:  31 c0                  xor    eax,eax
+  71c8d4:  c2 04 00               ret    0x4
+  71c8d7:  8b 44 24 04            mov    eax,DWORD PTR [esp+0x4]
+  71c8db:  85 c0                  test   eax,eax
+  71c8dd:  7d 02                  jge    0x71c8e1
+  71c8df:  31 c0                  xor    eax,eax
+  71c8e1:  83 f8 01               cmp    eax,0x1
+  71c8e4:  7e 05                  jle    0x71c8eb
+  71c8e6:  b8 01 00 00 00         mov    eax,0x1
+  71c8eb:  89 41 08               mov    DWORD PTR [ecx+0x8],eax
+  71c8ee:  51                     push   ecx
+  71c8ef:  e8 07 00 00 00         call   0x71c8fb
+  71c8f4:  59                     pop    ecx
+  71c8f5:  8b 41 08               mov    eax,DWORD PTR [ecx+0x8]
+  71c8f8:  c2 04 00               ret    0x4
+  71c8fb:  53                     push   ebx
+  71c8fc:  56                     push   esi
+  71c8fd:  57                     push   edi
+  71c8fe:  89 ce                  mov    esi,ecx
+  71c900:  31 db                  xor    ebx,ebx
+  71c902:  8b 46 04               mov    eax,DWORD PTR [esi+0x4]
+  71c905:  85 c0                  test   eax,eax
+  71c907:  7e 03                  jle    0x71c90c
+  71c909:  83 cb 01               or     ebx,0x1
+  71c90c:  8b 15 fc cb 71 00      mov    edx,DWORD PTR ds:0x71cbfc
+  71c912:  4a                     dec    edx
+  71c913:  39 d0                  cmp    eax,edx
+  71c915:  7d 03                  jge    0x71c91a
+  71c917:  83 cb 02               or     ebx,0x2
+  71c91a:  8b 46 08               mov    eax,DWORD PTR [esi+0x8]
+  71c91d:  85 c0                  test   eax,eax
+  71c91f:  7e 03                  jle    0x71c924
+  71c921:  83 cb 04               or     ebx,0x4
+  71c924:  83 f8 01               cmp    eax,0x1
+  71c927:  7d 03                  jge    0x71c92c
+  71c929:  83 cb 08               or     ebx,0x8
+  71c92c:  31 ff                  xor    edi,edi
+  71c92e:  8b 4c be 0c            mov    ecx,DWORD PTR [esi+edi*4+0xc]
+  71c932:  85 c9                  test   ecx,ecx
+  71c934:  74 13                  je     0x71c949
+  71c936:  89 d8                  mov    eax,ebx
+  71c938:  89 fa                  mov    edx,edi
+  71c93a:  51                     push   ecx
+  71c93b:  89 d1                  mov    ecx,edx
+  71c93d:  d3 e8                  shr    eax,cl
+  71c93f:  59                     pop    ecx
+  71c940:  83 e0 01               and    eax,0x1
+  71c943:  50                     push   eax
+  71c944:  8b 01                  mov    eax,DWORD PTR [ecx]
+  71c946:  ff 50 34               call   DWORD PTR [eax+0x34]
+  71c949:  47                     inc    edi
+  71c94a:  83 ff 04               cmp    edi,0x4
+  71c94d:  7c df                  jl     0x71c92e
+  71c94f:  5f                     pop    edi
+  71c950:  5e                     pop    esi
+  71c951:  5b                     pop    ebx
+  71c952:  c3                     ret
+  71c953:  60                     pusha
+  71c954:  8b 3d d0 27 6e 00      mov    edi,DWORD PTR ds:0x6e27d0
+  71c95a:  81 ef 1c 01 00 00      sub    edi,0x11c
+  71c960:  8b 1d d4 27 6e 00      mov    ebx,DWORD PTR ds:0x6e27d4
+  71c966:  81 eb 58 02 00 00      sub    ebx,0x258
+  71c96c:  8d 8e 90 0a 00 00      lea    ecx,[esi+0xa90]
+  71c972:  8b 81 a0 00 00 00      mov    eax,DWORD PTR [ecx+0xa0]
+  71c978:  85 c0                  test   eax,eax
+  71c97a:  74 09                  je     0x71c985
+  71c97c:  8b 00                  mov    eax,DWORD PTR [eax]
+  71c97e:  85 c0                  test   eax,eax
+  71c980:  74 03                  je     0x71c985
+  71c982:  89 78 08               mov    DWORD PTR [eax+0x8],edi
+  71c985:  8d 8e f0 0d 00 00      lea    ecx,[esi+0xdf0]
+  71c98b:  8b 81 a0 00 00 00      mov    eax,DWORD PTR [ecx+0xa0]
+  71c991:  85 c0                  test   eax,eax
+  71c993:  74 09                  je     0x71c99e
+  71c995:  8b 00                  mov    eax,DWORD PTR [eax]
+  71c997:  85 c0                  test   eax,eax
+  71c999:  74 03                  je     0x71c99e
+  71c99b:  89 58 0c               mov    DWORD PTR [eax+0xc],ebx
+  71c99e:  8d 8e f0 0d 00 00      lea    ecx,[esi+0xdf0]
+  71c9a4:  68 58 02 00 00         push   0x258
+  71c9a9:  57                     push   edi
+  71c9aa:  8b 01                  mov    eax,DWORD PTR [ecx]
+  71c9ac:  ff 50 78               call   DWORD PTR [eax+0x78]
+  71c9af:  61                     popa
+  71c9b0:  8b 86 90 0a 00 00      mov    eax,DWORD PTR [esi+0xa90]
+  71c9b6:  68 cc 06 45 00         push   0x4506cc
+  71c9bb:  c3                     ret

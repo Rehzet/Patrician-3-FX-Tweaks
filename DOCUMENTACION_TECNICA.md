@@ -41,6 +41,7 @@ Documentación técnica completa de la modificación de `Patrician3.exe`: pasar 
 20. [Cómo deshacerlo](#20-cómo-deshacerlo)
 21. [Límites conocidos y siguientes pasos](#21-límites-conocidos-y-siguientes-pasos)
 22. [Historia: del método del repositorio al menú ampliado](#22-historia-del-método-del-repositorio-al-menú-ampliado)
+23. [Mapa a pantalla completa: una sección y una textura por resolución](#23-mapa-a-pantalla-completa-una-sección-y-una-textura-por-resolución)
 
 ---
 
@@ -216,7 +217,7 @@ Secciones del PE original:
 
 | VA | Archivo | Tamaño | Contenido |
 |---|---|---|---|
-| 0x71C880 | 0x2D3880 | 316 B (0x13C) | Código (`asm/cave.S`) |
+| 0x71C880 | 0x2D3880 | 376 B (0x178) | Código (`asm/cave.S`) |
 | 0x71CBFC | 0x2D3BFC | 4 B | `N`: número de resoluciones (2..16) |
 | 0x71CC00 | 0x2D3C00 | 16 × 8 B | Tabla `{ancho:u32, alto:u32}` |
 | 0x71CC80 | 0x2D3C80 | 16 × 4 B | Punteros a los textos |
@@ -233,6 +234,7 @@ Puntos de entrada del código:
 | setdepth | 0x71C8D7 | FUN_004295f0 |
 | arrows | 0x71C8FB | FUN_00429760 |
 | resize | 0x71C953 | (desvío desde 0x4506C6) |
+| mapsec | 0x71C9BC | (desvío desde 0x450757; ver el apartado 23) |
 
 Ejemplo de la lista por defecto (N = 9):
 
@@ -320,6 +322,7 @@ Los primeros 5 bytes de cada función original se sustituyen por `jmp rel32` (`E
 | 0x4295F0 | 0x295F0 | `8b 44 24 04 53` | `e9 e2 32 2f 00` | setdepth 0x71C8D7 |
 | 0x429760 | 0x29760 | `83 ec 18 8b 41` | `e9 96 31 2f 00` | arrows 0x71C8FB |
 | 0x4506C6 | 0x506C6 | `8b 86 90 0a 00 00` | `e9 88 c2 2c 00 90` | resize 0x71C953 |
+| 0x450757 | 0x50757 | `6a 02 51 8b cc` | `e9 60 c2 2c 00` | mapsec 0x71C9BC (apartado 23) |
 
 Se mantienen las convenciones originales: `select`, `available` y `setdepth` limpian 4 bytes (`ret 4`); `next`, `prev` y `arrows`, ninguno.
 
@@ -437,7 +440,8 @@ Comparación de `originales/Patrician3.exe` con `mod/Patrician3_menu_9_resolucio
 | 0x085A7C | 0x485A7C | 3 (de 4) | tabla de textos |
 | 0x0869E7 | 0x4869E7 | 65 | sitio 4 |
 | 0x08A9FB | 0x48A9FB | 66 | sitio 5 |
-| 0x2D3880–0x2D39BC | 0x71C880… | 316 | código nuevo |
+| 0x050757 | 0x450757 | 5 | jmp mapsec (apartado 23) |
+| 0x2D3880–0x2D39F8 | 0x71C880… | 376 | código nuevo |
 | 0x2D3BFC | 0x71CBFC | 4 | N |
 | 0x2D3C00… | 0x71CC00… | 8·N | tabla de tamaños |
 | 0x2D3C80… | 0x71CC80… | 4·N | punteros a textos |
@@ -476,7 +480,7 @@ Después relee el resultado (`verify_exe`): N, la tabla, los textos, los 6 desv�
 Con un editor hexadecimal, sobre una copia de `Patrician3.exe` 1.13 FX (SHA-256 arriba):
 
 1. En 0x298 escribe `00 70 00 00`; en 0x2B4 escribe `60 00 00 60`.
-2. En 0x2D3880 pega los 316 bytes de `CAVE_HEX` (`patcher.gd`, o `asm/cave.lst`).
+2. En 0x2D3880 pega los 376 bytes de `CAVE_HEX` (`patcher.gd`, o `asm/cave.lst`).
 3. En 0x2D3BFC escribe N (u32). En 0x2D3C00 escribe N pares {ancho, alto} (u32 little-endian; el primero, 800/600). En 0x2D3C80, N punteros `0x71CCC0 + i*12`. En 0x2D3CC0, los textos de 12 bytes rellenos con ceros.
 4. Los 6 saltos del apartado 10 y el de 0x4506C6.
 5. Los 5 bloques del apartado 11 (bytes en `SITES`).
@@ -501,7 +505,7 @@ y copia los bytes en `CAVE_HEX`. Si cambian las posiciones internas, actualiza l
 
 ## 21. Límites conocidos y siguientes pasos
 
-- **Mapa a pantalla completa** (accelMap sección 2, `Vollansichtskarte1280.bmp`): se prepara para la resolución mayor. En resoluciones menores podría verse recortado, porque su objeto no se recoloca (sin comprobar). Siguiente paso: localizar su objeto (`DAT_006f3148`, recargado en FUN_00450620) y aplicarle el mismo ajuste de rectángulo.
+- **Mapa a pantalla completa:** resuelto en el apartado 23. Cada resolución carga su propia textura del mapa (estirada desde el original 4:3), y todas se cargan al abrir la partida. Con listas grandes (por ejemplo 16 resoluciones con 3840x2160) son unos 38 millones de píxeles de texturas de mapa: no se ha podido probar aquí. Si el juego va justo de memoria, conviene una lista más corta.
 - **Adorno derecho de la barra superior:** como la barra se recorta por la derecha, a resoluciones menores que la mayor se pierde el adorno del extremo.
 - **Más de 2560x1440:** la herramienta permite hasta 3840x2160, pero solo se ha probado hasta 2560x1440. Las texturas grandes (barra de 3556 px, mapa de 3840×2160) dependen de lo que acepte el motor.
 - **Mínimo 1024x720:** el panel necesita alto − 600 > 0.
@@ -518,3 +522,57 @@ y copia los bytes en `CAVE_HEX`. Si cambian las posiciones internas, actualiza l
    - Se cambian los textos del menú en su sitio y los 5 sitios casilla → tamaño.
    - Probado: 1920x1080 y 2560x1440.
 3. **Menú ampliado (actual):** descubrir que el tamaño del marco está en rectángulos de memoria (apartado 5) permitió un solo diseño que se ajusta en tiempo real, y con él una lista de hasta 16 resoluciones.
+
+## 23. Mapa a pantalla completa: una sección y una textura por resolución
+
+### 23.1 El problema
+La persona lo vio a 3440x1440: el mapa a pantalla completa (la carta de navegación) solo funcionaba en una zona 16:9, y en el resto de la pantalla el mapa se repetía sin funcionar. En la copia del juego se reprodujo a 2560x1080: el mapa salía recortado por abajo (`pruebas/mapa_antes_2560x1080_recortado.png`).
+
+### 23.2 Qué es ese mapa y cómo lo dibuja el juego (probado en el juego)
+- Es la «pantalla» de `accelMap.ini`. `FUN_00450620` la vuelve a cargar en cada cambio de modo. En la rama del diseño grande (0x450757) hace `push 2` (número de sección), construye el nombre `./scripts/accelMap.ini` (`FUN_00650b21`) y llama a `DAT_006f3148->vfunc 0x08(nombre, sección)`, que lee `[SCREEN2]` y el fondo `[ANIM<AnimBGID>]`.
+- `[SCREEN2] Size=ancho alto`: **las ciudades y los clics se colocan escalando a este tamaño.**
+- `[ANIM2] Frame0=30024 0 0 0 0 ancho alto 0`: dibuja la textura 30024 **tal cual, sin escalar**: si la textura es más grande se recorta, si es más pequeña no llena la pantalla.
+- `textures.ini [TEX30024] OffsetNSize0`: zona de la imagen BMP que forma la textura; tampoco escala la imagen.
+- La textura se carga porque está en `scrollmaps.ini [TEXLIST30000]` (la lista de texturas de la carta de navegación; `[Navmap0]` usa también `TEX16036 Vollansichtskarte.bmp`).
+
+Pruebas en la copia del juego, a 2560x1080:
+
+| Size | Imagen | Resultado |
+|---|---|---|
+| 2560x1440 | 2560x1440 | ciudades bien colocadas, pero el mapa se corta por abajo |
+| 2560x1080 | 2560x1440 (con rayas de control) | la imagen se recorta y las ciudades se comprimen en vertical: desalineadas |
+| 2560x1080 | **2560x1080** | **mapa entero y ciudades en su sitio** (Lübeck en la costa alemana, Londres en Inglaterra) (`pruebas/mapa_2560x1080.png`) |
+
+**Regla:** la imagen, el fotograma y `Size` deben medir exactamente lo mismo que la pantalla. Una sola imagen no sirve para varias resoluciones.
+
+### 23.3 La solución
+1. **Código nuevo `mapsec`** (VA 0x71C9BC, 60 bytes, en `asm/cave.S`). Desvío en 0x450757: `6a 02 51 8b cc` (`push 2; push ecx; mov ecx,esp`) pasa a `jmp 0x71C9BC`. La rutina:
+   ```asm
+   mov eax,[0x6E27D0] ; mov edx,[0x6E27D4]       ; ancho y alto actuales
+   xor ecx,ecx
+   bucle: cmp ecx,[N] ; jae no_hay
+          cmp eax,[ecx*8+tabla]   ; jne sig
+          cmp edx,[ecx*8+tabla+4] ; je hallado
+   sig:   inc ecx ; jmp bucle
+   no_hay: mov ecx,-1                             ; → sección 2 (la original)
+   hallado: lea eax,[ecx+3]                       ; sección 3+i
+          push eax ; push ecx ; mov ecx,esp        ; lo mismo que hacía el original
+          push 0x45075C ; ret                      ; volver
+   ```
+   `EAX`, `EDX` y `ECX` no se usan después (el `push ecx` original solo reserva sitio para la cadena).
+2. **accelMap.ini:** para cada resolución `i ≥ 1` se añaden `[SCREEN(3+i)]` (`Size=W H`, `AnimBGID=3+i`) y `[ANIM(3+i)]` (`Frame0=(30100+i) 0 0 0 0 W H 0`, con el mismo temporizador que ANIM2). `[SCREEN2]/[ANIM2]` vuelven a los valores originales (1280 1024).
+3. **textures.ini:** se añade `[TEX(30100+i)] TextureFile=images/Vollansichtskarte_WxH.bmp, OffsetNSize0=0 0 W H` por resolución. `[TEX30024]` vuelve a `0 0 1280 1024`.
+4. **scrollmaps.ini** (el original está en `p2arch0_spa.cpr`; la copia incluida en `originales/scripts/` sale de tu instalación): en `[TEXLIST30000]` se suman los IDs 30101… a `IDs=` y a `Count=` (31 + N−1).
+5. **Imágenes:** `Vollansichtskarte_WxH.bmp` por resolución, hecha estirando el mapa original de 2400x1800 (4:3) al tamaño exacto. Es la misma deformación que ya hacía el juego original (2400x1800 → 1280x1024). `Vollansichtskarte1280.bmp` vuelve a su tamaño original para no gastar memoria.
+
+### 23.4 Probado
+En la copia del juego:
+
+| Prueba | Resultado |
+|---|---|
+| Partida a 2560x1080 | mapa a pantalla completa, ciudades alineadas |
+| Cambiando a 1600x900 dentro de la partida | `mapsec` carga su sección al momento (`pruebas/mapa_1600x900.png`) |
+| Archivos generados por la herramienta, partida a 1280x720 | correcto (`pruebas/mapa_1280x720.png`) |
+| `.exe` de la herramienta | idéntico byte a byte al probado |
+
+**Sin probar aquí:** 3440x1440 y 3840x2160. La pantalla virtual con renderizado por software se atasca con texturas tan grandes. Hay que comprobarlo en tu ordenador.

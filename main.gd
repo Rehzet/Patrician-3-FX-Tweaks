@@ -50,6 +50,14 @@ func _enter_tree() -> void:
 			"--screenshot": shot_path = _abs(args[i + 1])
 			"--self-test": test_path = _abs(args[i + 1])
 			"--make-mod": make_path = _abs(args[i + 1])
+			"--resoluciones":
+				# e.g. --resoluciones 1280x720,1920x1080,2560x1440 (800 x 600 is always first)
+				var chosen := []
+				for part in String(args[i + 1]).split(",", false):
+					var wh := part.strip_edges().split("x")
+					if wh.size() == 2 and wh[0].is_valid_int() and wh[1].is_valid_int():
+						chosen.append({"w": int(wh[0]), "h": int(wh[1])})
+				entries = P3Patcher.normalize(chosen)
 	if shot_path != "" or test_path != "":
 		get_window().unfocusable = true
 
@@ -422,11 +430,18 @@ func _run_self_test() -> void:
 		var game := FileAccess.get_file_as_string(out.path_join("scripts/screenGame.ini"))
 		var bar := P3Patcher.bmp_info(FileAccess.get_file_as_bytes(out.path_join("images/HauptscreenA1280.bmp")))
 		var pan := P3Patcher.bmp_info(FileAccess.get_file_as_bytes(out.path_join("images/HauptscreenE1280.bmp")))
-		ok = v.ok and v.count == 7 and v.hooks == 6 \
-			and P3Patcher.ini_value(accel, "SCREEN2", "Size") == "3440 1440" \
+		var tex := FileAccess.get_file_as_string(out.path_join("scripts/textures.ini"))
+		var sm := FileAccess.get_file_as_string(out.path_join("scripts/scrollmaps.ini"))
+		var map := P3Patcher.bmp_info(FileAccess.get_file_as_bytes(out.path_join("images/Vollansichtskarte_3440x1440.bmp")))
+		ok = v.ok and v.count == 7 and v.hooks == 7 \
+			and P3Patcher.ini_value(accel, "SCREEN9", "Size") == "3440 1440" \
+			and P3Patcher.ini_value(accel, "ANIM9", "Frame0") == "30106 0 0 0 0 3440 1440 0" \
+			and P3Patcher.ini_value(tex, "TEX30106", "OffsetNSize0") == "0 0 3440 1440" \
+			and sm.contains("30101 30102 30103 30104 30105 30106") \
+			and map.get("w") == 3440 and map.get("h") == 1440 \
 			and P3Patcher.ini_value(game, "ANIM42", "Frame0") == "11 0 0 0 0 3156 42 0" \
 			and bar.get("w") == 3156 and pan.get("h") == 840
-		detail = "programa: %d entradas en el menú (%s), %d funciones del menú sustituidas; barra %d px y panel %d px para la mayor" % [v.count, ", ".join(v.labels), v.hooks, bar.get("w", 0), pan.get("h", 0)]
+		detail = "programa: %d entradas en el menú (%s), %d desvíos; barra %d px y panel %d px para la mayor; mapa a pantalla completa de 3440x1440 en su sección SCREEN9 con textura 30106 de %dx%d" % [v.count, ", ".join(v.labels), v.hooks, bar.get("w", 0), pan.get("h", 0), map.get("w", 0), map.get("h", 0)]
 	steps.append({"step": "act", "passed": ok, "detail": detail})
 
 	var hud_ok: bool = preview.is_visible_in_tree() and preview.size.x > 100 and make_btn.is_visible_in_tree() and log_box.get_parsed_text().contains("Comprobado")

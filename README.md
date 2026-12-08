@@ -23,7 +23,11 @@ Probado el 8-12-2026 en una copia de tu instalación con Wine (misma versión 1.
 
 Las capturas están en `pruebas/`.
 
-**Sin probar todavía:** el mapa a pantalla completa (Vollansichtskarte) se prepara para la resolución mayor; en resoluciones menores puede verse recortado. Tampoco se han probado las de más de 2560 x 1440.
+**Mapa a pantalla completa:** cada resolución tiene su propio mapa a su tamaño exacto, así que el mapa ocupa toda la pantalla y las ciudades responden en toda ella. Probado a 2560 x 1080, 1600 x 900 (cambiando en partida) y 1280 x 720 (capturas `pruebas/mapa_*.png`). El mapa original es 4:3, así que en pantallas panorámicas se ve estirado, igual que el juego original lo estiraba a 1280 x 1024.
+
+**Sin probar todavía:** las resoluciones de más de 2560 x 1440 (3440 x 1440, 3840 x 2160), porque la pantalla virtual de pruebas no puede con texturas tan grandes. Con listas muy largas el juego carga muchos mapas grandes a la vez; si notas problemas de memoria, usa una lista más corta.
+
+Para regenerar una lista concreta desde la línea de órdenes: `godot --headless --path app --make-mod <carpeta> --resoluciones 1280x720,1920x1080,3440x1440`.
 
 ## Otra lista de resoluciones
 

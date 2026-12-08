@@ -23,6 +23,7 @@ put(0x4506c6, jmp(0x4506c6, CAVE+offs['resize'])+b'\x90', bytes.fromhex('8b86900
 put(0x450bd5, bytes.fromhex('3dffffffff'), bytes.fromhex('3d00040000'))
 put(0x450be1, b'\x90\x90', bytes.fromhex('7545'))
 put(0x450ddb, bytes.fromhex('2dffffffff'), bytes.fromhex('2d00040000'))
+put(0x450757, jmp(0x450757, CAVE+0x13c), bytes.fromhex('6a02518bcc'))
 put(0x42838b, bytes.fromhex('eb11'), bytes.fromhex('7411'))
 put(0x485a7c, struct.pack('<I',0x71cc80), struct.pack('<I',0x6a0278))
 for line in open('sites.out'):

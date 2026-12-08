@@ -1,0 +1,7 @@
+# Godot's own cache and import data (regenerated on open)
+.godot/
+*.import
+# self-test and screenshot output written by the checks
+salida/
+shots/
+app/

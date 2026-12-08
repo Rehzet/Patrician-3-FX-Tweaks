@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "values": [
+    {"name": "menu resolution entries (default)", "group": "menu", "value": 9, "estimated": true},
+    {"name": "menu resolution entries (max)", "group": "menu", "value": 16, "source": "table 0x71cc00 / labels 0x71ccc0 in .rsrc tail"},
+    {"name": "first entry", "group": "menu", "value": "800 x 600", "source": "FUN_00450620 (width 800 -> own layout)"},
+    {"name": "menu label room", "group": "menu", "value": 12, "unit": "bytes", "source": "strings 0x6a01b8.."},
+    {"name": "entry count address", "group": "exe", "value": "0x71cbfc", "source": "asm/cave.S"},
+    {"name": "replaced menu functions", "group": "exe", "value": 6, "source": "FUN_00429540 00429880 004298d0 004296d0 004295f0 00429760"},
+    {"name": "slot to size sites", "group": "exe", "value": 5, "source": "0x44a76d 0x453d56 0x45997b 0x4869e7 0x48a9fb"},
+    {"name": "frame rect width offset", "group": "exe", "value": 8, "unit": "bytes", "source": "GetSize 0x402340"},
+    {"name": "frame rect height offset", "group": "exe", "value": 12, "unit": "bytes", "source": "GetSize 0x402340"},
+    {"name": "set position vfunc", "group": "exe", "value": "0x78", "source": "0x402110 -> 0x4020f0 (+0x20)"},
+    {"name": "registry status required", "group": "menu", "value": "none for resolutions", "source": "new select replaces FUN_00429540"},
+    {"name": "fallback resolution", "group": "rules", "value": "800 x 600", "source": "0x486a02 (FUN_004117a0 fails -> slot 0)"},
+    {"name": "resolution applied on", "group": "rules", "value": "start or load game, or at once in game", "source": "FUN_00453a70, 0x486a02; tested in game"},
+    {"name": "color depths", "group": "rules", "value": "16 / 32", "unit": "bits", "source": "FUN_00453a70"},
+    {"name": "current width global", "group": "exe", "value": "0x6e27d0", "source": "FUN_004117a0"},
+    {"name": "current height global", "group": "exe", "value": "0x6e27d4", "source": "FUN_004117a0"},
+    {"name": "bottom button margin", "group": "layout", "value": 14, "unit": "px", "source": "FUN_00450bc0 0x450dd0"},
+    {"name": "right column width", "group": "layout", "value": 284, "unit": "px", "source": "screenGame.ini ANIM44"},
+    {"name": "panel top row", "group": "layout", "value": 600, "unit": "px", "source": "screenGame.ini ANIM44 Pos"},
+    {"name": "top bar height", "group": "layout", "value": 42, "unit": "px", "source": "textures.ini TEX11"},
+    {"name": "top bar end kept", "group": "layout", "value": 20, "unit": "px", "estimated": true},
+    {"name": "minimum size", "group": "limits", "value": "1024 x 720", "estimated": true},
+    {"name": "maximum size", "group": "limits", "value": "3840 x 2160", "estimated": true}
+  ]
+}

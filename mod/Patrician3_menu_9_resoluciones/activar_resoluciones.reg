@@ -1,0 +1,17 @@
+Windows Registry Editor Version 5.00
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\Ascaron\Patrizier 2]
+"800x600x16"="OK"
+"1024x768x16"="OK"
+"1280x1024x16"="OK"
+"800x600x32"="OK"
+"1024x768x32"="OK"
+"1280x1024x32"="OK"
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Ascaron\Patrizier 2]
+"800x600x16"="OK"
+"1024x768x16"="OK"
+"1280x1024x16"="OK"
+"800x600x32"="OK"
+"1024x768x32"="OK"
+"1280x1024x32"="OK"

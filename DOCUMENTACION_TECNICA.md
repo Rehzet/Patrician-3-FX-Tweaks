@@ -1,0 +1,520 @@
+# Patrician III 1.13 (FX): cómo se amplió el menú de resoluciones
+
+Documentación técnica completa de la modificación de `Patrician3.exe`: pasar de las 3 resoluciones fijas del menú de Opciones a una lista de hasta 16.
+
+- **Ejecutable original:** `Patrician3.exe` 1.13, FX Interactive, español. 2 965 504 bytes. SHA-256 `124ea87f04fe6067e4af3767ed88957d14002994590253a8e093fdf1bb4b8b40`.
+- **Resultado probado:** 9 resoluciones en el menú. Partidas a 1600x900, 1920x1080, 2560x1440 y 1280x720 (también cambiando dentro de la partida) en Wine. Capturas en `pruebas/`.
+- **Archivos relacionados:**
+
+  | Archivo | Qué contiene |
+  |---|---|
+  | `asm/cave.S` | fuente del código nuevo |
+  | `asm/cave.lst` | listado ensamblado con direcciones |
+  | `asm/sites.py` | ensamblado de los 5 bloques reescritos |
+  | `asm/prototipo_parche.py` | primer parcheador en Python, el que se probó en el juego |
+  | `patcher.gd` | el parcheador de la herramienta; produce el mismo resultado byte a byte |
+  | `MECHANICS.md` | resumen de reglas y valores |
+
+---
+
+## Índice
+
+1. [Convenciones](#1-convenciones)
+2. [Herramientas y método](#2-herramientas-y-método)
+3. [Cómo funciona el menú original](#3-cómo-funciona-el-menú-original)
+4. [Por qué un cambio simple no basta](#4-por-qué-un-cambio-simple-no-basta)
+5. [La pieza clave: el tamaño del marco está en memoria](#5-la-pieza-clave-el-tamaño-del-marco-está-en-memoria)
+6. [Diseño de la solución](#6-diseño-de-la-solución)
+7. [Dónde cabe el código nuevo: la cola de `.rsrc`](#7-dónde-cabe-el-código-nuevo-la-cola-de-rsrc)
+8. [Mapa de memoria del área nueva](#8-mapa-de-memoria-del-área-nueva)
+9. [El código nuevo, función por función](#9-el-código-nuevo-función-por-función)
+10. [Desvíos (hooks) en las funciones originales](#10-desvíos-hooks-en-las-funciones-originales)
+11. [Los 5 sitios casilla → tamaño](#11-los-5-sitios-casilla--tamaño)
+12. [Forzar el diseño grande para cualquier ancho](#12-forzar-el-diseño-grande-para-cualquier-ancho)
+13. [Textos del menú](#13-textos-del-menú)
+14. [Cabecera PE](#14-cabecera-pe)
+15. [Archivos de datos: .ini y .bmp](#15-archivos-de-datos-ini-y-bmp)
+16. [Registro de Windows y P2.CFG](#16-registro-de-windows-y-p2cfg)
+17. [Lista completa de bytes cambiados](#17-lista-completa-de-bytes-cambiados)
+18. [Cómo se probó](#18-cómo-se-probó)
+19. [Cómo reproducirlo a mano](#19-cómo-reproducirlo-a-mano)
+20. [Cómo deshacerlo](#20-cómo-deshacerlo)
+21. [Límites conocidos y siguientes pasos](#21-límites-conocidos-y-siguientes-pasos)
+22. [Historia: del método del repositorio al menú ampliado](#22-historia-del-método-del-repositorio-al-menú-ampliado)
+
+---
+
+## 1. Convenciones
+
+- **VA:** dirección virtual en memoria (ImageBase `0x400000`). **Archivo:** posición en el fichero.
+- Conversión de direcciones a posición en el fichero:
+
+  | Sección | VA | Archivo | Fórmula |
+  |---|---|---|---|
+  | `.text` | 0x401000–0x66AB45 | 0x1000 | archivo = VA − 0x400000 |
+  | `.rdata` | 0x66B000 | 0x26B000 | archivo = VA − 0x400000 |
+  | `.data` | 0x693000 | 0x293000 | archivo = VA − 0x400000 (solo hasta 0x6CD000; el resto no tiene bytes en el fichero) |
+  | `.rsrc` | 0x716000 | 0x2CD000 | archivo = VA − 0x716000 + 0x2CD000 = VA − 0x449000 |
+
+- Ensamblador x86 de 32 bits, sintaxis Intel. Números en hexadecimal con `0x`.
+- El código del juego es C++ de Visual C++ 6: `thiscall` (objeto en `ECX`, argumentos en la pila; quien es llamado limpia la pila con `ret N`).
+- Los nombres `FUN_xxxxxxxx` son los que da Ghidra a cada función.
+
+## 2. Herramientas y método
+
+1. **Análisis estático:**
+   - Craft Anything con Ghidra 12.1.4, para el pseudo-C de cada función citada.
+   - `objdump -d -M intel`, para el desensamblado exacto y los bytes.
+   - Búsqueda de patrones de bytes y de cadenas.
+2. **Punto de partida:** el repositorio `Rehzet/Patrician3FX-Resoluciones`, cuyo `p3_hex_replace.py` sustituye las constantes de 1024x768 y 1280. Ver el apartado 22.
+3. **Ensamblado:** `as --32` + `ld -m elf_i386 -Ttext=<VA> --oformat binary`. Así se genera código binario puro, montado en su dirección final.
+4. **Pruebas dinámicas:**
+   - Una copia de la instalación del juego (Wine, prefijo `~/Games/patrician3/prefix`) en una pantalla X virtual (`Xvfb :99`, 2560x1600).
+   - El juego dentro de un escritorio virtual de Wine (`wine explorer /desktop=p3test,2560x1600 Patrician3.exe`), porque Xvfb no permite cambiar de modo de vídeo y sin esto el juego falla con «SetDisplayMode failed».
+   - Pulsaciones y clics mediante un programa mínimo en C con XTest, y capturas con `import -display :99 -window root`.
+
+## 3. Cómo funciona el menú original
+
+### 3.1 Pantalla de Opciones — `FUN_004854d0` (dibujo)
+- Dibuja la fila «Resolución de pantalla» con el texto `PTR_s_800_x_600[obj+0x168]`. Es la tabla de punteros de VA 0x6A0278, leída por la instrucción de 0x485A79: `mov edx,[ecx*4+0x6a0278]`.
+- Textos originales en `.data`:
+
+  | VA | Archivo | Texto | Hueco |
+  |---|---|---|---|
+  | 0x6A01B8 | 0x2A01B8 | `800 x 600` | 12 bytes |
+  | 0x6A01C4 | 0x2A01C4 | `1024 x 768` | 12 bytes |
+  | 0x6A01D0 | 0x2A01D0 | `1280 x 1024` | 12 bytes |
+
+- La tabla de 3 punteros (0x6A0278..0x6A0283) va seguida de otro puntero (0x6A0284) que también usa el menú. Por eso no se puede alargar en su sitio.
+- En el objeto de la pantalla de Opciones, `+0x168` es el índice de resolución y `+0x164` el de profundidad de color (0 = 16 bits, 1 = 32 bits).
+
+### 3.2 El «objeto de modos» (en `obj+0x1CC`)
+Lo crea y prepara `FUN_00429490` desde 0x484A46.
+
+| Campo | Contenido |
+|---|---|
+| `+0x04` | índice de resolución (0..2) |
+| `+0x08` | índice de profundidad (0..1) |
+| `+0x0C`, `+0x10` | botones − y + de resolución (objetos `obj+0x2A8` y `obj+0x390`) |
+| `+0x14`, `+0x18` | botones − y + de profundidad (`obj+0x478` y `obj+0x560`) |
+| `+0x1C..+0x30` | tabla de disponibilidad 3×2: `[profundidad*3 + resolución]`, valores 0 = UNTESTED, 1 = OK, 2 = INAVAILABLE |
+
+Funciones de este objeto (todas limitan la resolución a 0..2):
+
+| Función | Qué hace |
+|---|---|
+| `FUN_00429540(i)` | Elige la resolución `i`. Acota a 0..2; solo la acepta si su estado es 1 (OK), y si no, busca otra que lo sea. Luego llama a `FUN_00429760`. |
+| `FUN_00429880()` / `FUN_004298d0()` | Botones + y −: prueban `i+1`, `i+2` / `i−1`, `i−2` dentro de 0..2. |
+| `FUN_004295f0(d)` | Elige la profundidad; mira la disponibilidad de `[d*3 + i]`. |
+| `FUN_004296d0(i)` | ¿Está disponible la resolución `i`? |
+| `FUN_00429760()` | Calcula 4 booleanos y llama a `vfunc 0x34` de cada botón para encenderlo o apagarlo. |
+| `FUN_004299c0` | Lee el registro, ver el apartado 16. |
+
+### 3.3 De la casilla a la resolución (5 sitios)
+En cinco lugares el índice se convierte en ancho y alto con una cadena de `if`:
+```
+idx==0 → mov [esp+X],0x320 ; mov [esp+Y],0x258   (800x600)
+idx==1 → mov [esp+X],0x400 ; mov [esp+Y],0x300   (1024x768)
+idx==2 → mov [esp+X],0x500 ; mov [esp+Y],0x400   (1280x1024)
+```
+
+| Bloque (VA) | Función | Origen del índice | Destino |
+|---|---|---|---|
+| 0x44A76D–0x44A7B0 | dentro del bucle principal | byte `[cfg+0x1F]` (configuración guardada, `cfg = [0x6F3AD0]`) | `[esp+0x4C]`/`[esp+0x50]` |
+| 0x453D56–0x453D98 | `FUN_00453a70` (empezar o cargar partida) | `ESI = [opciones+0x168]` | `[esp+0x18]`/`[esp+0x1C]` |
+| 0x45997B–0x4599B8 | — | byte `[cfg+0x1F]` | `[esp+0x3C]`/`[esp+0x40]` |
+| 0x4869E7–0x486A28 | al pulsar OK en Opciones | `EAX = [ebp+0x168]` | `[esp+0x48]`/`[esp+0x4C]` |
+| 0x48A9FB–0x48AA3D | — | `EAX = [esi+0x168]` | `[esp+0x24]`/`[esp+0x28]` |
+
+Después se llama a `FUN_004117a0(hwnd, modo)`, que cambia el modo y guarda **el ancho en `0x6E27D0` y el alto en `0x6E27D4`**. Si falla, 0x486A02 pone la casilla a 0: el juego vuelve a 800x600.
+
+`FUN_00453a70` pone primero 800x600x16 y, si el indicador `+0x2639` está activo, aplica la casilla del menú. Por eso la resolución elegida en el menú principal se aplica al empezar o cargar partida, como observó la persona; dentro de la partida se aplica al pulsar OK.
+
+### 3.4 El diseño de pantalla depende del ancho exacto
+
+| Función | Qué hace con el ancho |
+|---|---|
+| `FUN_00450620` (0x4506A0…) | `if (ancho == 800)` → diseño 800 (objeto `+0x8E0`, sección 0 de accelMap). `else if (ancho == 0x400)` → diseño 1024 (`+0x9B8` barra, `+0xD18` panel, sección 1). `else if (ancho == 0x500)` → diseño 1280 (`+0xA90` barra, `+0xDF0` panel, sección 2). `else` → **se salta todo el diseño**. Luego coloca la columna derecha en `x = ancho de la barra` (vfunc 0x44). |
+| `FUN_00450bc0` (0x450BC0…) | El mismo `if` triple para elegir la barra (reparte los botones en ancho/6). En 0x450DD0, margen = 0 si 800; si no, `((ancho − 0x400) ≠ 0 ? −16 : 0) + 30`, es decir, 30 px en el diseño 1024 y 14 px en el 1280. |
+| `FUN_00428260` (0x428381) | `if (ancho == 0x500)` → gráfico 0x7545 (variante 3); si no, 0x7555 (variante 1). |
+
+### 3.5 Piezas del marco — `FUN_0044b910` + `screenGame.ini`
+Asocia nombres a animaciones:
+
+| Nombre | Animación | Diseño |
+|---|---|---|
+| `ObenLinks800Anim` | ANIM1 | 800 |
+| `ObenLinks1024Anim` | ANIM41 | 1024 |
+| `ObenLinks1280Anim` | ANIM42 | 1280 |
+| `RechtsUnten1024Anim` | ANIM43 | 1024 |
+| `RechtsUnten1280Anim` | ANIM44 | 1280 |
+
+Todas son objetos de interfaz con vtable `0x66B658` (constructor `0x401060`).
+
+## 4. Por qué un cambio simple no basta
+
+- **El método del repositorio** cambia constantes: solo puede sustituir una de las 3 casillas.
+- **Se pueden poner dos resoluciones nuevas** aprovechando los dos diseños grandes (1024 y 1280), como hizo la versión anterior de este mod.
+- **Para más de tres casillas** hay cuatro obstáculos:
+  1. Todas las funciones del objeto de modos acotan a 0..2 y miran una tabla de disponibilidad de 6 entradas, seguida de otros datos.
+  2. La tabla de textos no se puede alargar en su sitio.
+  3. Los 5 sitios casilla → tamaño son cadenas de `if` fijas.
+  4. **El marco:** el juego solo tiene 3 juegos de piezas y elige por ancho exacto. Si el tamaño de esas piezas fuera fijo, cada resolución necesitaría su propio `.ini`.
+
+El obstáculo 4 era el decisivo. El apartado 5 explica por qué no lo es.
+
+## 5. La pieza clave: el tamaño del marco está en memoria
+
+El pseudo-C de `GetSize` (`FUN_00402340`, vfunc 0x40 de la vtable 0x66B658) muestra que el tamaño se calcula a partir de los rectángulos del fotograma actual:
+```c
+rects = *(int**)(obj + 0xA0);            // tabla de punteros, uno por fotograma
+r     = rects[frame];                     // frame = 0 para piezas de un fotograma (+0x94 < 2)
+for (k = 0; k < count[frame]; k++) {      // count = *(int**)(obj+0xA4)
+    w = max(w, r[k].x + r[k].ancho);      // rect de 16 bytes: {x, y, ancho, alto}
+    h = max(h, r[k].y + r[k].alto);
+}
+```
+- `vfunc 0x44` (0x401F70) devuelve el ancho y `vfunc 0x48` (0x401F90) el alto, ambos a partir de `GetSize`.
+- **El rectángulo `{x, y, ancho, alto}` está en memoria escribible**, así que cambiar `rect[0].ancho` (offset `+8`) y `rect[0].alto` (offset `+0xC`) cambia el tamaño de la pieza para todo el juego: también para la columna derecha, que se coloca en `ancho de la barra`.
+- La **posición** se escribe con `vfunc 0x78` (0x402110). Recibe `(x, y)` y guarda `{x, y, 0}` en `+0x20` a través de `vfunc 0x7C` (0x4020F0); `vfunc 0x84` la lee.
+- **Error en la primera prueba:** se usó `vfunc 0x64` (0x402070, que escribe `+0x14/+0x18`) y el panel quedaba negro. Con `vfunc 0x78` se dibuja bien.
+
+**Consecuencia:** basta con usar siempre el diseño 1280, con texturas tan grandes como la mayor resolución, y recortar la barra y el panel al tamaño real cada vez que se aplica un modo.
+
+## 6. Diseño de la solución
+
+| # | Problema | Solución |
+|---|---|---|
+| 1 | Índice acotado a 0..2 y disponibilidad del registro | Sustituir las 6 funciones del objeto de modos por versiones nuevas que acotan a `0..N−1` y no miran el registro para resoluciones |
+| 2 | Textos | Tabla nueva de punteros y textos; cambiar la dirección en 0x485A7C |
+| 3 | Casilla → tamaño | Reescribir los 5 bloques en su sitio para que lean `tabla[i] = {ancho, alto}` |
+| 4 | Diseño por ancho exacto | Cualquier ancho distinto de 800 entra en la rama 1280 |
+| 5 | Tamaño del marco | Desvío al inicio de la rama 1280 de `FUN_00450620`: barra.ancho = ancho − 284, panel.alto = alto − 600, panel en (ancho − 284, 600) |
+| 6 | Espacio para código y tablas | Cola de ceros de `.rsrc`, marcada como ejecutable |
+| 7 | Imágenes e .ini | Preparar el diseño 1280 para la resolución mayor de la lista |
+
+La casilla 0 sigue siendo 800x600 con su diseño propio.
+
+## 7. Dónde cabe el código nuevo: la cola de `.rsrc`
+
+Secciones del PE original:
+
+| Sección | VA | VirtualSize | Archivo | Tamaño en archivo | Atributos |
+|---|---|---|---|---|---|
+| .text | 0x401000 | 0x269B45 | 0x1000 | 0x26A000 | 0x60000020 |
+| .rdata | 0x66B000 | 0x274B6 | 0x26B000 | 0x28000 | 0x40000040 |
+| .data | 0x693000 | 0x8235C | 0x293000 | 0x3A000 | 0xC0000040 |
+| .rsrc | 0x716000 | **0x6840** | 0x2CD000 | **0x7000** | 0x40000040 |
+
+- `.rsrc` ocupa 0x7000 bytes en el fichero pero solo usa 0x6840. Los 0x7C0 bytes restantes (**archivo 0x2D3840–0x2D4000, VA 0x71C840–0x71D000**) son ceros.
+- Esos bytes ya se cargan en memoria, porque SizeOfImage es 0x31D000 y llega hasta 0x71D000.
+- Basta con declarar `VirtualSize = 0x7000` y añadir permiso de ejecución. No hace falta crear una sección nueva ni cambiar SizeOfImage.
+- El directorio de recursos no apunta a esa zona, así que el icono, el manifiesto y los demás recursos no se ven afectados.
+- `DllCharacteristics = 0` (sin NX-compat), pero se marca igualmente como ejecutable por seguridad.
+
+## 8. Mapa de memoria del área nueva
+
+| VA | Archivo | Tamaño | Contenido |
+|---|---|---|---|
+| 0x71C880 | 0x2D3880 | 316 B (0x13C) | Código (`asm/cave.S`) |
+| 0x71CBFC | 0x2D3BFC | 4 B | `N`: número de resoluciones (2..16) |
+| 0x71CC00 | 0x2D3C00 | 16 × 8 B | Tabla `{ancho:u32, alto:u32}` |
+| 0x71CC80 | 0x2D3C80 | 16 × 4 B | Punteros a los textos |
+| 0x71CCC0 | 0x2D3CC0 | 16 × 12 B | Textos `"1920 x 1080\0"` (máx. 11 caracteres; si no caben, `"3840x2160"`) |
+
+Puntos de entrada del código:
+
+| Rutina | VA | Sustituye a |
+|---|---|---|
+| select | 0x71C880 | FUN_00429540 |
+| next | 0x71C8A7 | FUN_00429880 |
+| prev | 0x71C8B2 | FUN_004298d0 |
+| available | 0x71C8BD | FUN_004296d0 |
+| setdepth | 0x71C8D7 | FUN_004295f0 |
+| arrows | 0x71C8FB | FUN_00429760 |
+| resize | 0x71C953 | (desvío desde 0x4506C6) |
+
+Ejemplo de la lista por defecto (N = 9):
+
+| i | ancho × alto | bytes de la tabla |
+|---|---|---|
+| 0 | 800 × 600 | `20 03 00 00 58 02 00 00` |
+| 1 | 1024 × 768 | `00 04 00 00 00 03 00 00` |
+| 2 | 1280 × 720 | `00 05 00 00 d0 02 00 00` |
+| 3 | 1366 × 768 | `56 05 00 00 00 03 00 00` |
+| 4 | 1600 × 900 | `40 06 00 00 84 03 00 00` |
+| 5 | 1920 × 1080 | `80 07 00 00 38 04 00 00` |
+| 6 | 1920 × 1200 | `80 07 00 00 b0 04 00 00` |
+| 7 | 2560 × 1080 | `00 0a 00 00 38 04 00 00` |
+| 8 | 2560 × 1440 | `00 0a 00 00 a0 05 00 00` |
+
+## 9. El código nuevo, función por función
+
+El listado completo con bytes está en `asm/cave.lst`. Lo que hace cada rutina:
+
+### 9.1 `select(i)` — 0x71C880 (thiscall, `ret 4`)
+```asm
+mov  eax,[esp+4]        ; i
+test eax,eax / jge / xor eax,eax      ; si i<0 → 0
+mov  edx,[0x71CBFC]     ; N
+cmp  eax,edx / jl / lea eax,[edx-1]   ; si i>=N → N-1
+mov  [ecx+4],eax        ; objeto_de_modos.indice = i
+push ecx / call arrows / pop ecx      ; actualizar botones
+mov  eax,[ecx+4]
+ret  4
+```
+A diferencia del original, no consulta la tabla de disponibilidad (`+0x1C`), que solo tiene sitio para 3 resoluciones. Así no se lee memoria ajena para índices ≥ 3.
+
+### 9.2 `next()` — 0x71C8A7 y `prev()` — 0x71C8B2
+`select(indice ± 1)`. Al acotar, en los extremos no cambia nada.
+
+### 9.3 `available(i)` — 0x71C8BD (`ret 4`)
+Devuelve `AL = 1` si `0 ≤ i < N`; si no, 0.
+
+### 9.4 `setdepth(d)` — 0x71C8D7 (`ret 4`)
+Acota `d` a 0..1, lo guarda en `+8`, llama a `arrows` y devuelve `+8`. El original miraba `tabla[d*3 + i]`, que se sale de la tabla para `i ≥ 3`.
+
+### 9.5 `arrows()` — 0x71C8FB
+Construye 4 bits en `EBX`:
+
+| Bit | Botón | Se enciende si… |
+|---|---|---|
+| 0 | resolución − | índice > 0 |
+| 1 | resolución + | índice < N−1 |
+| 2 | profundidad − | profundidad > 0 |
+| 3 | profundidad + | profundidad < 1 |
+
+Para cada botón `k` (`[esi+0xC+k*4]`), si existe llama a `boton->vfunc 0x34((EBX >> k) & 1)`. Conserva `EBX`, `ESI` y `EDI`. Probado: el «−» se apaga en 800x600 y el «+» en la última resolución.
+
+### 9.6 `resize` — 0x71C953 (se llega con `jmp` desde 0x4506C6; `ESI` = pantalla de juego)
+```asm
+pusha
+mov  edi,[0x6E27D0] ; sub edi,284      ; ancho de la barra = ancho − 284
+mov  ebx,[0x6E27D4] ; sub ebx,600      ; alto del panel  = alto − 600
+lea  ecx,[esi+0xA90]                   ; barra superior (ObenLinks1280Anim)
+mov  eax,[ecx+0xA0] ; test ; jz        ; tabla de fotogramas
+mov  eax,[eax]      ; test ; jz        ; rects del fotograma 0
+mov  [eax+8],edi                       ; rect[0].ancho
+lea  ecx,[esi+0xDF0]                   ; panel inferior derecho (RechtsUnten1280Anim)
+… igual …
+mov  [eax+0xC],ebx                     ; rect[0].alto
+lea  ecx,[esi+0xDF0]
+push 600 ; push edi                    ; (x = ancho − 284, y = 600)
+mov  eax,[ecx] ; call [eax+0x78]       ; SetPos
+popa
+mov  eax,[esi+0xA90]                   ; instrucción original sustituida (6 bytes)
+push 0x4506CC ; ret                    ; volver justo detrás del desvío
+```
+`FUN_00450620` se ejecuta en cada cambio de modo, así que el marco se ajusta al empezar o cargar partida y al cambiar de resolución dentro de ella (probado).
+
+## 10. Desvíos (hooks) en las funciones originales
+
+Los primeros 5 bytes de cada función original se sustituyen por `jmp rel32` (`E9` + desplazamiento = destino − (origen + 5)). El resto de cada función queda sin uso.
+
+| VA | Archivo | Original (5 bytes) | Nuevo | Destino |
+|---|---|---|---|---|
+| 0x429540 | 0x29540 | `8b 44 24 04 53` | `e9 3b 33 2f 00` | select 0x71C880 |
+| 0x429880 | 0x29880 | `8b 41 04 56 be` | `e9 22 30 2f 00` | next 0x71C8A7 |
+| 0x4298D0 | 0x298D0 | `8b 41 04 56 be` | `e9 dd 2f 2f 00` | prev 0x71C8B2 |
+| 0x4296D0 | 0x296D0 | `8b 44 24 04 85` | `e9 e8 31 2f 00` | available 0x71C8BD |
+| 0x4295F0 | 0x295F0 | `8b 44 24 04 53` | `e9 e2 32 2f 00` | setdepth 0x71C8D7 |
+| 0x429760 | 0x29760 | `83 ec 18 8b 41` | `e9 96 31 2f 00` | arrows 0x71C8FB |
+| 0x4506C6 | 0x506C6 | `8b 86 90 0a 00 00` | `e9 88 c2 2c 00 90` | resize 0x71C953 |
+
+Se mantienen las convenciones originales: `select`, `available` y `setdepth` limpian 4 bytes (`ret 4`); `next`, `prev` y `arrows`, ninguno.
+
+## 11. Los 5 sitios casilla → tamaño
+
+Cada cadena de `if` se reescribe **en su sitio y con la misma longitud** (el sobrante se rellena con `NOP`). No se toca ningún registro que el código siguiente necesite: se usa el propio registro del índice con direccionamiento `[reg*8+tabla]`, y `push`/`pop` de memoria a memoria. `pop [esp+X]` calcula la dirección después de sumar 4 a `ESP`, así que `X` es el mismo desplazamiento que usaba el original.
+
+Ejemplo del sitio 0x4869E7 (índice en `EAX`):
+```asm
+cmp  eax,[0x71CBFC]          ; 3b 05 fc cb 71 00
+jae  fin                     ; 73 16   (índice fuera de rango: no tocar)
+push dword [eax*8+0x71CC00]  ; ff 34 c5 00 cc 71 00
+pop  dword [esp+0x48]        ; 8f 44 24 48            ← ancho
+push dword [eax*8+0x71CC04]  ; ff 34 c5 04 cc 71 00
+pop  dword [esp+0x4C]        ; 8f 44 24 4c            ← alto
+fin: nop × 35
+```
+
+| Sitio | Longitud | Índice | Destinos | Nota |
+|---|---|---|---|---|
+| 0x44A76D | 67 | `movzx eax,byte [ecx+0x1F]` | `[esp+0x4C]`/`[esp+0x50]` | `ECX` (config) se conserva |
+| 0x453D56 | 66 | `ESI` | `[esp+0x18]`/`[esp+0x1C]` | |
+| 0x45997B | 61 | `movzx eax,byte [ecx+0x1F]` | `[esp+0x3C]`/`[esp+0x40]` | |
+| 0x4869E7 | 65 | `EAX` | `[esp+0x48]`/`[esp+0x4C]` | |
+| 0x48A9FB | 66 | `EAX` | `[esp+0x24]`/`[esp+0x28]` | |
+
+Los bytes exactos están en `patcher.gd` (constante `SITES`) y en el apartado 17. La configuración guarda el índice en un byte (`[cfg+0x1F]`) y en P2.CFG como número (`AUFLOESUNG=%d`), así que cabe sin problema hasta 16.
+
+## 12. Forzar el diseño grande para cualquier ancho
+
+| VA | Archivo | Original | Nuevo | Efecto |
+|---|---|---|---|---|
+| 0x4506B0 | 0x506B0 | `3d 00 04 00 00` (`cmp eax,0x400`) | `3d ff ff ff ff` | la rama 1024 de FUN_00450620 nunca se toma |
+| 0x4506C0 | 0x506C0 | `0f 85 ff 01 00 00` (`jne` saltar diseño) | 6 × `90` | cualquier ancho ≠ 800 entra en la rama 1280 |
+| 0x450BD5 | 0x50BD5 | `3d 00 04 00 00` | `3d ff ff ff ff` | igual en FUN_00450bc0 |
+| 0x450BE1 | 0x50BE1 | `75 45` | `90 90` | igual en FUN_00450bc0 |
+| 0x450DDB | 0x50DDB | `2d 00 04 00 00` (`sub eax,0x400`) | `2d ff ff ff ff` | margen de los botones = 14 px (el del diseño 1280) |
+| 0x42838B | 0x2838B | `74 11` (`je`) | `eb 11` (`jmp`) | FUN_00428260 usa siempre el gráfico 0x7545 del diseño 1280 |
+
+El `cmp eax,0x500` de 0x4506BB y 0x450BDC se queda como está: ya no hay salto detrás que dependa de él.
+
+## 13. Textos del menú
+
+| VA | Archivo | Original | Nuevo |
+|---|---|---|---|
+| 0x485A7C (desplazamiento de `mov edx,[ecx*4+…]` en 0x485A79) | 0x85A7C | `78 02 6a 00` (0x6A0278) | `80 cc 71 00` (0x71CC80) |
+
+Los textos originales de `.data` no se tocan.
+
+## 14. Cabecera PE
+
+La cabecera de `.rsrc` es la cuarta (índice 3) de la tabla de secciones, en 0x120 + 24 + 0xE0 + 3×40 = 0x290.
+
+| Campo | Archivo | Original | Nuevo |
+|---|---|---|---|
+| VirtualSize | 0x298 | `40 68 00 00` (0x6840) | `00 70 00 00` (0x7000) |
+| Characteristics | 0x2B4 | `40 00 00 40` | `60 00 00 60` (añade CNT_CODE 0x20 y MEM_EXECUTE 0x20000000) |
+
+No cambian SizeOfImage ni CheckSum (que vale 0 y Windows no comprueba en un .exe).
+
+## 15. Archivos de datos: .ini y .bmp
+
+El juego instalado guarda `scripts/` e `images/` dentro de `p2arch0_spa.cpr` (cabecera `ASCARON_ARCHIVE V0.9`) y **lee primero los archivos sueltos** que estén junto al .exe. El mod añade estos archivos, con el diseño 1280 preparado para la mayor resolución de la lista (en la lista por defecto, 2560x1440):
+
+| Archivo | Sección/clave | Valor |
+|---|---|---|
+| accelMap.ini | [SCREEN2] Size | `2560 1440` |
+| accelMap.ini | [ANIM2] Frame0 | `30024 0 0 0 0 2560 1440 0` |
+| textures.ini | [TEX9] TextureFile / OffsetNSize0 | `images/HauptscreenE1280.bmp` / `0 0 284 840` |
+| textures.ini | [TEX11] TextureFile / OffsetNSize0 | `images/HauptscreenA1280.bmp` / `0 0 2276 42` |
+| textures.ini | [TEX30024] TextureFile / OffsetNSize0 | `images/Vollansichtskarte1280.bmp` / `0 0 2560 1440` |
+| screenGame.ini | [ANIM42] Frame0 | `11 0 0 0 0 2276 42 0` |
+| screenGame.ini | [ANIM44] Frame0 / Pos | `9 0 0 0 0 284 840 0` / `2276 600` |
+
+Las líneas se buscan por sección y clave, no por números sueltos: el script del repositorio sustituía «740», «996» o «424» en todo el archivo y estropeaba otras líneas («3740 27 68», «424 0 53 61»…). Se conservan los caracteres Latin-1 y los finales de línea CRLF.
+
+Imágenes BMP de 8 bits con paleta (se conserva la paleta original):
+
+| Imagen | Tamaño | Cómo se hace |
+|---|---|---|
+| HauptscreenA1280.bmp (barra superior) | (ancho máx − 284) × 42 | se conservan 20 px de adorno en cada extremo y se repite el centro |
+| HauptscreenE1280.bmp (panel) | 284 × (alto máx − 600) | estirado (vecino más cercano) |
+| Vollansichtskarte1280.bmp (mapa completo) | ancho máx × alto máx | estirado |
+
+Mientras se juega, `resize` recorta la barra y el panel a la resolución real (se ve la parte izquierda o superior de la imagen).
+
+## 16. Registro de Windows y P2.CFG
+
+- **Registro:** `FUN_004299c0` lee `HKLM\SOFTWARE\Ascaron\Patrizier 2` (en Windows de 64 bits o Wine, `…\WOW6432Node\…`). Son 6 valores, `"<ancho>x<alto>x<bits>"` = `OK` / `UNTESTED` / `INAVAILABLE`. El `select` nuevo ya no depende de ellos para la resolución. La profundidad de color sigue usando `FUN_00429710`, que sí los consulta. Por eso se incluye `activar_resoluciones.reg`, que los pone en `OK`; en tu prefijo de Wine ya estaban así.
+- **P2.CFG:** `[OPTIONS] AUFLOESUNG=<índice>` y `FARBTIEFE=<profundidad>`. Se leen en 0x483AE4 con `GetPrivateProfileInt` y se escriben en 0x484E55. Guardan el índice en la lista nueva: por ejemplo, `AUFLOESUNG=5` es 1920x1080 en la lista por defecto. **Si cambias la lista y el índice guardado queda fuera, `select` lo acota a la última resolución.**
+
+## 17. Lista completa de bytes cambiados
+
+Comparación de `originales/Patrician3.exe` con `mod/Patrician3_menu_9_resoluciones/Patrician3.exe`:
+
+| Archivo | VA | Bytes | Qué es |
+|---|---|---|---|
+| 0x000298 | — | 2 | VirtualSize de .rsrc |
+| 0x0002B4, 0x0002B7 | — | 1 + 1 | Characteristics de .rsrc |
+| 0x02838B | 0x42838B | 1 | `je` → `jmp` (apartado 12) |
+| 0x029540 | 0x429540 | 5 | jmp select |
+| 0x0295F0 | 0x4295F0 | 5 | jmp setdepth |
+| 0x0296D0 | 0x4296D0 | 5 | jmp available |
+| 0x029760 | 0x429760 | 5 | jmp arrows |
+| 0x029880 | 0x429880 | 5 | jmp next |
+| 0x0298D0 | 0x4298D0 | 5 | jmp prev |
+| 0x04A76D | 0x44A76D | 67 | sitio 1 |
+| 0x0506B1 | 0x4506B1 | 4 | `cmp 0x400` → `cmp -1` |
+| 0x0506C0 | 0x4506C0 | 12 | NOP × 6 + jmp resize + NOP |
+| 0x050BD6 | 0x450BD6 | 4 | `cmp 0x400` → `cmp -1` |
+| 0x050BE1 | 0x450BE1 | 2 | NOP NOP |
+| 0x050DDC | 0x450DDC | 4 | `sub 0x400` → `sub -1` |
+| 0x053D56 | 0x453D56 | 66 | sitio 2 |
+| 0x05997B | 0x45997B | 61 | sitio 3 |
+| 0x085A7C | 0x485A7C | 3 (de 4) | tabla de textos |
+| 0x0869E7 | 0x4869E7 | 65 | sitio 4 |
+| 0x08A9FB | 0x48A9FB | 66 | sitio 5 |
+| 0x2D3880–0x2D39BC | 0x71C880… | 316 | código nuevo |
+| 0x2D3BFC | 0x71CBFC | 4 | N |
+| 0x2D3C00… | 0x71CC00… | 8·N | tabla de tamaños |
+| 0x2D3C80… | 0x71CC80… | 4·N | punteros a textos |
+| 0x2D3CC0… | 0x71CCC0… | 12·N | textos |
+
+Nada más del fichero cambia: tamaño, resto de código, datos y recursos quedan idénticos.
+
+Comprobaciones previas que hace el parcheador (`patcher.gd`, `patch_exe`):
+- Cada sitio contiene todavía los bytes originales (constantes `HOOKS`, `SITES`, `SMALL_PATCHES` y `RESIZE_HOOK_ORIG`).
+- Los 0x7C0 bytes de la cola de .rsrc son todos cero.
+- Existe la sección `.rsrc`.
+- Si algo no coincide, se niega a parchear («¿Es la versión 1.13 de FX sin modificar?»).
+
+Después relee el resultado (`verify_exe`): N, la tabla, los textos, los 6 desvíos y el código.
+
+## 18. Cómo se probó
+
+1. Copia completa de la instalación en `/tmp/p3test/game` (la instalación real no se tocó). Se copiaron encima el .exe parcheado y `scripts/` e `images/`.
+2. `Xvfb :99 -screen 0 2560x1600x24`, y `wine explorer /desktop=p3test,2560x1600 'Z:\tmp\p3test\game\Patrician3.exe'` con `WINEPREFIX=~/Games/patrician3/prefix`.
+3. Intro saltada con clics y espacio. Menú principal → Opciones.
+4. Resultados:
+
+| Prueba | Resultado |
+|---|---|
+| Menú de Opciones, recorriendo la lista con − y + | Las 9 resoluciones; «−» apagado en 800x600 y «+» en 2560x1440 (`pruebas/menu_ampliado_9_resoluciones.png`) |
+| `AUFLOESUNG=5` | El menú abre en «1920 x 1080» |
+| Un jugador → Jugar a 1600x900 | Barra, columna y panel correctos (`pruebas/ampliado_1600x900.png`). En el primer intento el panel salía negro (vfunc 0x64); se corrigió con 0x78 |
+| Dentro de la partida → Opciones → 2560x1440 → OK | Se aplica al momento y todo se ve bien (`pruebas/ampliado_2560x1440.png`) |
+| Dentro de la partida → 1280x720 | Correcto (`pruebas/ampliado_1280x720.png`) |
+| `.exe` generado por la herramienta | Idéntico byte a byte (`cmp`) al probado |
+
+5. Después la persona lo probó en su instalación: «Funciona perfecto».
+
+## 19. Cómo reproducirlo a mano
+
+Con un editor hexadecimal, sobre una copia de `Patrician3.exe` 1.13 FX (SHA-256 arriba):
+
+1. En 0x298 escribe `00 70 00 00`; en 0x2B4 escribe `60 00 00 60`.
+2. En 0x2D3880 pega los 316 bytes de `CAVE_HEX` (`patcher.gd`, o `asm/cave.lst`).
+3. En 0x2D3BFC escribe N (u32). En 0x2D3C00 escribe N pares {ancho, alto} (u32 little-endian; el primero, 800/600). En 0x2D3C80, N punteros `0x71CCC0 + i*12`. En 0x2D3CC0, los textos de 12 bytes rellenos con ceros.
+4. Los 6 saltos del apartado 10 y el de 0x4506C6.
+5. Los 5 bloques del apartado 11 (bytes en `SITES`).
+6. Los cambios del apartado 12 y el del apartado 13.
+7. Prepara `scripts/` e `images/` como en el apartado 15 y cópialos junto al .exe.
+
+Es más cómodo con la herramienta: `godot --headless --path app --make-mod <carpeta>`, o la ventana. Para cambiar el código: edita `asm/cave.S`, ensambla con
+
+```
+as --32 -o cave.o cave.S
+ld -m elf_i386 -e 0 -Ttext=0x71c880 --oformat binary -o cave.bin cave.o
+truncate -s <cave_end> cave.bin
+```
+
+y copia los bytes en `CAVE_HEX`. Si cambian las posiciones internas, actualiza los desplazamientos `to` de `HOOKS` y el `+0xd3` de `resize`.
+
+## 20. Cómo deshacerlo
+
+- Si se instaló con la herramienta, los originales están en `respaldo_resoluciones/` dentro de la carpeta del juego: copia `Patrician3.exe` de vuelta y borra `scripts/` e `images/` sueltos (el juego vuelve a usar los del `.cpr`).
+- Si se copió a mano, restaura tu `Patrician3.exe` y borra esas dos carpetas.
+- El registro no hace falta tocarlo.
+
+## 21. Límites conocidos y siguientes pasos
+
+- **Mapa a pantalla completa** (accelMap sección 2, `Vollansichtskarte1280.bmp`): se prepara para la resolución mayor. En resoluciones menores podría verse recortado, porque su objeto no se recoloca (sin comprobar). Siguiente paso: localizar su objeto (`DAT_006f3148`, recargado en FUN_00450620) y aplicarle el mismo ajuste de rectángulo.
+- **Adorno derecho de la barra superior:** como la barra se recorta por la derecha, a resoluciones menores que la mayor se pierde el adorno del extremo.
+- **Más de 2560x1440:** la herramienta permite hasta 3840x2160, pero solo se ha probado hasta 2560x1440. Las texturas grandes (barra de 3556 px, mapa de 3840×2160) dependen de lo que acepte el motor.
+- **Mínimo 1024x720:** el panel necesita alto − 600 > 0.
+- **Máximo 16 entradas:** espacio reservado en la cola de `.rsrc`; caben unas 40 si se reordena.
+- **Profundidad de color:** sigue dependiendo del registro (FUN_00429710); el `.reg` lo cubre.
+- **Solo la versión 1.13 de FX en español:** otras versiones (por ejemplo GOG, documentada en p3modding.github.io) tienen otras direcciones. El parcheador se niega si no reconoce los bytes.
+
+## 22. Historia: del método del repositorio al menú ampliado
+
+1. **Repositorio original:** cambiaba los 4 sitios `mov 0x400/0x300` (se saltaba el de 0x44A78A) y `cmp 0x500` → nuevo ancho. Era la casilla 1024x768 con el diseño 1280, editando los .ini por sustitución de texto. Una sola resolución nueva, y la casilla 1280x1024 quedaba rota.
+2. **Primera versión de este mod:** dos resoluciones nuevas.
+   - La casilla 1280 se sustituye con el diseño 1280 (la que ya funcionaba en el repositorio).
+   - La casilla 1024 se sustituye con el diseño 1024, cambiando `cmp 0x400` y `sub 0x400` por su nuevo ancho.
+   - Se cambian los textos del menú en su sitio y los 5 sitios casilla → tamaño.
+   - Probado: 1920x1080 y 2560x1440.
+3. **Menú ampliado (actual):** descubrir que el tamaño del marco está en rectángulos de memoria (apartado 5) permitió un solo diseño que se ajusta en tiempo real, y con él una lista de hasta 16 resoluciones.

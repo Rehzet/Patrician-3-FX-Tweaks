@@ -660,3 +660,23 @@ La sección `.rsrc` pasa a ser también escribible (Characteristics `0x60000060`
 
 ### 25.3 Probado
 En la copia del juego, a 2560x1080, con el `.exe` idéntico al de la herramienta (`pruebas/tecla_M_abrir_cerrar.png`): M abre el mapa y M lo cierra. Igual que con F12, la tecla no hace nada mientras hay un aviso del juego en pantalla.
+
+### 25.4 Corrección: M abre la carta de navegación interactiva
+La persona quería que M abriera la **carta de navegación** (la vista interactiva que aparece al hacer clic en el minimapa en modo mar), no el mapa a pantalla completa (F12). 25.1–25.3 describen esa primera versión; lo vigente es esto:
+- **Cómo la abre el juego** (clic en el minimapa en modo mar, 0x493D65–0x493DBA):
+  - opcionalmente `carta->CentrarEn(x, y)` (0x4760A0);
+  - si `!carta->Visible()` (`FUN_00406880`), llama a `carta->vfunc 0xCC(1)` (mostrar) y `vfunc 0x34(1)` (activar), con `carta = [0x6F34C0]` (CNavMap);
+  - y a `ciudad->vfunc 0xCC(0)` y `vfunc 0x34(0)`, con `ciudad = [0x70882C]`.
+  - Para volver a la ciudad hace lo contrario (0x493E1C–0x493E53).
+- **`mkey_open`** (0x71CAF6), en el mismo desvío de 0x44B0EA:
+  - si el byte de M (0x6E26FD) está activo, lo borra;
+  - mira si la carta está visible y alterna: muestra la carta y oculta la ciudad, o al revés (con `pushad`/`popad`);
+  - después ejecuta la instrucción original (`mov al,[0x6E272B]`, F12) y vuelve a 0x44B0EF.
+  - F12 sigue abriendo el mapa a pantalla completa como siempre.
+- **`mkey_close`** (ahora en 0x71CB67): en el mapa a pantalla completa, M lo cierra como F12. Desvío en 0x428A43: `e9 1f 41 2f 00`.
+- El código nuevo ocupa 772 bytes (0x71C880–0x71CB84).
+- **Probado** en la copia del juego a 2560x1080 (`pruebas/tecla_M_carta_navegacion.png`):
+  - M abre la carta (y el minimapa pasa a la vista del mar);
+  - otra M vuelve a la ciudad;
+  - una tercera M la abre de nuevo.
+  - El `.exe` de la herramienta es idéntico byte a byte al probado.

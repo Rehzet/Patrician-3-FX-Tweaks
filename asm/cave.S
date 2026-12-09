@@ -251,16 +251,47 @@ chartsize:
         mov dword ptr [ecx+4], 1800
 51:     ret
 
-/* mkey: the M key works like F12, the game's own map shortcut. The game keeps one
+/* mkey: M opens the interactive sea chart, as clicking the sea minimap does
+   (0x493d77: chart vfunc 0xcc/0x34 with 1, town view [0x70882c] with 0); a second M
+   goes back to the town. In the full-screen map, M closes it like F12. The game keeps one
    byte per virtual key at 0x6E26B0 + VK; F12 (0x7B) is 0x6E272B, M (0x4D) is 0x6E26FD.
    M's state is merged into F12's byte and cleared, then the original code goes on
    reading F12: at 0x44B0EA (game screen: open the map, FUN_0044a3f0) and at 0x428A43
    (map screen: close it). */
 mkey_open:
         mov al, byte ptr [0x6e26fd]
-        or byte ptr [0x6e272b], al
+        test al, al
+        jz 61f
         mov byte ptr [0x6e26fd], 0
-        mov al, byte ptr [0x6e272b]
+        pushad
+        mov ecx, [0x6f34c0]             /* sea chart (CNavMap) */
+        test ecx, ecx
+        jz 60f
+        call 0x406880                   /* visible? */
+        test al, al
+        setz bl                         /* bl = 1: show the chart, 0: back to the town */
+        movzx ebx, bl
+        mov ecx, [0x6f34c0]
+        push ebx
+        mov eax, [ecx]
+        call [eax+0xcc]
+        mov ecx, [0x6f34c0]
+        push ebx
+        mov eax, [ecx]
+        call [eax+0x34]
+        xor ebx, 1                      /* the town view gets the opposite */
+        mov ecx, [0x70882c]
+        test ecx, ecx
+        jz 60f
+        push ebx
+        mov eax, [ecx]
+        call [eax+0xcc]
+        mov ecx, [0x70882c]
+        push ebx
+        mov eax, [ecx]
+        call [eax+0x34]
+60:     popad
+61:     mov al, byte ptr [0x6e272b]
         push 0x44b0ef
         ret
 mkey_close:

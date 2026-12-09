@@ -197,14 +197,43 @@
   71caee:  c7 41 04 08 07 00 00   mov    DWORD PTR [ecx+0x4],0x708
   71caf5:  c3                     ret
   71caf6:  a0 fd 26 6e 00         mov    al,ds:0x6e26fd
-  71cafb:  08 05 2b 27 6e 00      or     BYTE PTR ds:0x6e272b,al
-  71cb01:  c6 05 fd 26 6e 00 00   mov    BYTE PTR ds:0x6e26fd,0x0
-  71cb08:  a0 2b 27 6e 00         mov    al,ds:0x6e272b
-  71cb0d:  68 ef b0 44 00         push   0x44b0ef
-  71cb12:  c3                     ret
-  71cb13:  a0 fd 26 6e 00         mov    al,ds:0x6e26fd
-  71cb18:  08 05 2b 27 6e 00      or     BYTE PTR ds:0x6e272b,al
-  71cb1e:  c6 05 fd 26 6e 00 00   mov    BYTE PTR ds:0x6e26fd,0x0
-  71cb25:  a0 2b 27 6e 00         mov    al,ds:0x6e272b
-  71cb2a:  68 48 8a 42 00         push   0x428a48
-  71cb2f:  c3                     ret
+  71cafb:  84 c0                  test   al,al
+  71cafd:  74 5d                  je     0x71cb5c
+  71caff:  c6 05 fd 26 6e 00 00   mov    BYTE PTR ds:0x6e26fd,0x0
+  71cb06:  60                     pusha
+  71cb07:  8b 0d c0 34 6f 00      mov    ecx,DWORD PTR ds:0x6f34c0
+  71cb0d:  85 c9                  test   ecx,ecx
+  71cb0f:  74 4a                  je     0x71cb5b
+  71cb11:  e8 6a 9d ce ff         call   0x406880
+  71cb16:  84 c0                  test   al,al
+  71cb18:  0f 94 c3               sete   bl
+  71cb1b:  0f b6 db               movzx  ebx,bl
+  71cb1e:  8b 0d c0 34 6f 00      mov    ecx,DWORD PTR ds:0x6f34c0
+  71cb24:  53                     push   ebx
+  71cb25:  8b 01                  mov    eax,DWORD PTR [ecx]
+  71cb27:  ff 90 cc 00 00 00      call   DWORD PTR [eax+0xcc]
+  71cb2d:  8b 0d c0 34 6f 00      mov    ecx,DWORD PTR ds:0x6f34c0
+  71cb33:  53                     push   ebx
+  71cb34:  8b 01                  mov    eax,DWORD PTR [ecx]
+  71cb36:  ff 50 34               call   DWORD PTR [eax+0x34]
+  71cb39:  83 f3 01               xor    ebx,0x1
+  71cb3c:  8b 0d 2c 88 70 00      mov    ecx,DWORD PTR ds:0x70882c
+  71cb42:  85 c9                  test   ecx,ecx
+  71cb44:  74 15                  je     0x71cb5b
+  71cb46:  53                     push   ebx
+  71cb47:  8b 01                  mov    eax,DWORD PTR [ecx]
+  71cb49:  ff 90 cc 00 00 00      call   DWORD PTR [eax+0xcc]
+  71cb4f:  8b 0d 2c 88 70 00      mov    ecx,DWORD PTR ds:0x70882c
+  71cb55:  53                     push   ebx
+  71cb56:  8b 01                  mov    eax,DWORD PTR [ecx]
+  71cb58:  ff 50 34               call   DWORD PTR [eax+0x34]
+  71cb5b:  61                     popa
+  71cb5c:  a0 2b 27 6e 00         mov    al,ds:0x6e272b
+  71cb61:  68 ef b0 44 00         push   0x44b0ef
+  71cb66:  c3                     ret
+  71cb67:  a0 fd 26 6e 00         mov    al,ds:0x6e26fd
+  71cb6c:  08 05 2b 27 6e 00      or     BYTE PTR ds:0x6e272b,al
+  71cb72:  c6 05 fd 26 6e 00 00   mov    BYTE PTR ds:0x6e26fd,0x0
+  71cb79:  a0 2b 27 6e 00         mov    al,ds:0x6e272b
+  71cb7e:  68 48 8a 42 00         push   0x428a48
+  71cb83:  c3                     ret

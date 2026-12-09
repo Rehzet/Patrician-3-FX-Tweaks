@@ -162,4 +162,92 @@ mapsec:
         mov ecx, esp
         push 0x45075c
         ret
+
+/* navclamp: jumped to from 0x4717ac in FUN_00471780 (sea chart drawing). The chart
+   texture (TEX16036, Vollansichtskarte.bmp) is 2400 x 1800 and is copied 1:1 from the
+   scroll position, so a wider/taller view repeats it. Clamp the view to the map;
+   the game already clears the area right of the view. */
+navclamp:
+        mov edi, [esi+0x30]
+        cmp edi, 1800
+        jle 30f
+        mov edi, 1800
+        mov [esi+0x30], edi
+30:     mov edx, [esi+0x2c]
+        cmp edx, 2400
+        jle 31f
+        mov edx, 2400
+        mov [esi+0x2c], edx
+31:     push 0x4717b2
+        ret
+
+/* scaleset: replaces FUN_00428210 (full-screen map scale). The original used
+   W/2400 and H/1800, stretching the 4:3 map. Use one scale s = min(W/2400, H/1800)
+   so the map keeps its shape, centred: x = wx*s + offX, y = wy*s + offY. The offsets
+   are stored as doubles that the three placement sites now add. */
+        .set C2400,  0x66d4d0
+        .set C1800,  0x66d4c8
+        .set CHALF,  0x66d4d8
+        .set D_XH,   0x71cbc0     /* offX + 0.5 */
+        .set D_YH,   0x71cbc8     /* offY + 0.5 */
+        .set D_XW,   0x71cbd0     /* offX / s   */
+        .set D_YW,   0x71cbd8     /* offY / s   */
+        .set D_TMP,  0x71cbe0
+scaleset:
+        xor eax, eax
+        mov [ecx+0x24c], eax
+        mov [ecx+0x260], eax
+        fild dword ptr [ecx+0x2c]
+        fdiv qword ptr [C2400]          /* sx */
+        fild dword ptr [ecx+0x30]
+        fdiv qword ptr [C1800]          /* sy, sx */
+        fcomi st, st(1)
+        jb 40f
+        fstp st(0)                      /* s = sx */
+        jmp 41f
+40:     fstp st(1)                      /* s = sy */
+41:     fst qword ptr [ecx+0x268]
+        fst qword ptr [ecx+0x270]
+        fld st(0)
+        fmul qword ptr [C2400]
+        fstp qword ptr [D_TMP]
+        fild dword ptr [ecx+0x2c]
+        fsub qword ptr [D_TMP]
+        fmul qword ptr [CHALF]          /* offX, s */
+        fld st(0)
+        fadd qword ptr [CHALF]
+        fstp qword ptr [D_XH]
+        fdiv st, st(1)
+        fstp qword ptr [D_XW]
+        fld st(0)
+        fmul qword ptr [C1800]
+        fstp qword ptr [D_TMP]
+        fild dword ptr [ecx+0x30]
+        fsub qword ptr [D_TMP]
+        fmul qword ptr [CHALF]          /* offY, s */
+        fld st(0)
+        fadd qword ptr [CHALF]
+        fstp qword ptr [D_YH]
+        fdiv st, st(1)
+        fstp qword ptr [D_YW]
+        fstp st(0)
+        ret
+
+/* chartsize: replaces "call 0x410580" (texture size) at 0x4751f8 and 0x4760e7, the two
+   places that limit the sea chart's scrolling by its background texture size. The
+   texture may carry a black margin (so a view wider/taller than the map shows black
+   instead of repeating); scrolling still stops at the map itself, 2400 x 1800. */
+chartsize:
+        push dword ptr [esp+8]
+        push dword ptr [esp+8]
+        call 0x410580
+        add esp, 8
+        mov ecx, [esp+8]
+        cmp dword ptr [ecx], 2400
+        jle 50f
+        mov dword ptr [ecx], 2400
+50:     cmp dword ptr [ecx+4], 1800
+        jle 51f
+        mov dword ptr [ecx+4], 1800
+51:     ret
 cave_end:

@@ -134,3 +134,65 @@
   71c9f0:  89 e1                  mov    ecx,esp
   71c9f2:  68 5c 07 45 00         push   0x45075c
   71c9f7:  c3                     ret
+  71c9f8:  8b 7e 30               mov    edi,DWORD PTR [esi+0x30]
+  71c9fb:  81 ff 08 07 00 00      cmp    edi,0x708
+  71ca01:  7e 08                  jle    0x71ca0b
+  71ca03:  bf 08 07 00 00         mov    edi,0x708
+  71ca08:  89 7e 30               mov    DWORD PTR [esi+0x30],edi
+  71ca0b:  8b 56 2c               mov    edx,DWORD PTR [esi+0x2c]
+  71ca0e:  81 fa 60 09 00 00      cmp    edx,0x960
+  71ca14:  7e 08                  jle    0x71ca1e
+  71ca16:  ba 60 09 00 00         mov    edx,0x960
+  71ca1b:  89 56 2c               mov    DWORD PTR [esi+0x2c],edx
+  71ca1e:  68 b2 17 47 00         push   0x4717b2
+  71ca23:  c3                     ret
+  71ca24:  31 c0                  xor    eax,eax
+  71ca26:  89 81 4c 02 00 00      mov    DWORD PTR [ecx+0x24c],eax
+  71ca2c:  89 81 60 02 00 00      mov    DWORD PTR [ecx+0x260],eax
+  71ca32:  db 41 2c               fild   DWORD PTR [ecx+0x2c]
+  71ca35:  dc 35 d0 d4 66 00      fdiv   QWORD PTR ds:0x66d4d0
+  71ca3b:  db 41 30               fild   DWORD PTR [ecx+0x30]
+  71ca3e:  dc 35 c8 d4 66 00      fdiv   QWORD PTR ds:0x66d4c8
+  71ca44:  db f1                  fcomi  st,st(1)
+  71ca46:  72 04                  jb     0x71ca4c
+  71ca48:  dd d8                  fstp   st(0)
+  71ca4a:  eb 02                  jmp    0x71ca4e
+  71ca4c:  dd d9                  fstp   st(1)
+  71ca4e:  dd 91 68 02 00 00      fst    QWORD PTR [ecx+0x268]
+  71ca54:  dd 91 70 02 00 00      fst    QWORD PTR [ecx+0x270]
+  71ca5a:  d9 c0                  fld    st(0)
+  71ca5c:  dc 0d d0 d4 66 00      fmul   QWORD PTR ds:0x66d4d0
+  71ca62:  dd 1d e0 cb 71 00      fstp   QWORD PTR ds:0x71cbe0
+  71ca68:  db 41 2c               fild   DWORD PTR [ecx+0x2c]
+  71ca6b:  dc 25 e0 cb 71 00      fsub   QWORD PTR ds:0x71cbe0
+  71ca71:  dc 0d d8 d4 66 00      fmul   QWORD PTR ds:0x66d4d8
+  71ca77:  d9 c0                  fld    st(0)
+  71ca79:  dc 05 d8 d4 66 00      fadd   QWORD PTR ds:0x66d4d8
+  71ca7f:  dd 1d c0 cb 71 00      fstp   QWORD PTR ds:0x71cbc0
+  71ca85:  d8 f1                  fdiv   st,st(1)
+  71ca87:  dd 1d d0 cb 71 00      fstp   QWORD PTR ds:0x71cbd0
+  71ca8d:  d9 c0                  fld    st(0)
+  71ca8f:  dc 0d c8 d4 66 00      fmul   QWORD PTR ds:0x66d4c8
+  71ca95:  dd 1d e0 cb 71 00      fstp   QWORD PTR ds:0x71cbe0
+  71ca9b:  db 41 30               fild   DWORD PTR [ecx+0x30]
+  71ca9e:  dc 25 e0 cb 71 00      fsub   QWORD PTR ds:0x71cbe0
+  71caa4:  dc 0d d8 d4 66 00      fmul   QWORD PTR ds:0x66d4d8
+  71caaa:  d9 c0                  fld    st(0)
+  71caac:  dc 05 d8 d4 66 00      fadd   QWORD PTR ds:0x66d4d8
+  71cab2:  dd 1d c8 cb 71 00      fstp   QWORD PTR ds:0x71cbc8
+  71cab8:  d8 f1                  fdiv   st,st(1)
+  71caba:  dd 1d d8 cb 71 00      fstp   QWORD PTR ds:0x71cbd8
+  71cac0:  dd d8                  fstp   st(0)
+  71cac2:  c3                     ret
+  71cac3:  ff 74 24 08            push   DWORD PTR [esp+0x8]
+  71cac7:  ff 74 24 08            push   DWORD PTR [esp+0x8]
+  71cacb:  e8 b0 3a cf ff         call   0x410580
+  71cad0:  83 c4 08               add    esp,0x8
+  71cad3:  8b 4c 24 08            mov    ecx,DWORD PTR [esp+0x8]
+  71cad7:  81 39 60 09 00 00      cmp    DWORD PTR [ecx],0x960
+  71cadd:  7e 06                  jle    0x71cae5
+  71cadf:  c7 01 60 09 00 00      mov    DWORD PTR [ecx],0x960
+  71cae5:  81 79 04 08 07 00 00   cmp    DWORD PTR [ecx+0x4],0x708
+  71caec:  7e 07                  jle    0x71caf5
+  71caee:  c7 41 04 08 07 00 00   mov    DWORD PTR [ecx+0x4],0x708
+  71caf5:  c3                     ret

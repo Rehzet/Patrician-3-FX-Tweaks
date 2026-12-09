@@ -576,3 +576,55 @@ En la copia del juego:
 | `.exe` de la herramienta | idéntico byte a byte al probado |
 
 **Sin probar aquí:** 3440x1440 y 3840x2160. La pantalla virtual con renderizado por software se atasca con texturas tan grandes. Hay que comprobarlo en tu ordenador.
+
+> El apartado 24 cambia dos cosas de este: la imagen ya no se estira (mapa centrado con marco negro) y se corrige además la carta de navegación.
+
+## 24. Ultrapanorámico: mapa centrado con marco y carta de navegación sin repetición
+
+Dos problemas que la persona vio a 3440x1440 (foto `attachments/picture-1.png` del proyecto):
+1. El mapa a pantalla completa del apartado 23 salía **estirado** (el mapa es 4:3).
+2. En la **carta de navegación** (la vista con nombres de ciudades, barra superior y columna derecha) el mapa se acababa a los 2400 px y **se repetía** en el resto de la pantalla, sin funcionar.
+
+La sección `.rsrc` pasa a ser también escribible (Characteristics `0x60000060` → `0xE0000060`), porque el código nuevo guarda allí valores en tiempo de ejecución.
+
+### 24.1 Mapa a pantalla completa: escala uniforme y centrado
+- `FUN_00428210` calcula la escala: `[obj+0x268] = Size.ancho / 2400.0` y `[obj+0x270] = Size.alto / 1800.0` (constantes `0x66D4D0` = 2400.0 y `0x66D4C8` = 1800.0).
+- Tres sitios convierten coordenadas del mundo en coordenadas de pantalla:
+
+  | Sitio | Qué coloca | Fórmula original |
+  |---|---|---|
+  | 0x4284E0–0x42850E (`FUN_00428260`) | ciudades | `x = wx * escalaX` |
+  | 0x428DAA / 0x428DDE | barcos (guardados en `obj+0x254/+0x258`) | `x = wx*escalaX + 0.5` |
+  | 0x428E1E / 0x428E53 | marcas | igual que los barcos |
+
+- Si `Size` es menor que la pantalla, el motor ya centra la imagen, pero las ciudades no se desplazan: probado, salían a la izquierda.
+- **Cambio:**
+  - Desvío en 0x428210 (`83 ec 08 db 41` → `e9 0f 48 2f 00`, `jmp scaleset` en 0x71CA24). Calcula `s = min(W/2400, H/1800)` con `fcomi`, pone `escalaX = escalaY = s` y guarda los desplazamientos como dobles: `offX+0.5` en 0x71CBC0, `offY+0.5` en 0x71CBC8, `offX/s` en 0x71CBD0 y `offY/s` en 0x71CBD8, con `offX = (W − 2400s)/2` y `offY = (H − 1800s)/2`.
+  - En 0x428DB0, 0x428E24 (x) y 0x428DE4, 0x428E59 (y), `fadd qword [0x66D4D8]` (0.5) pasa a `fadd qword [0x71CBC0 / 0x71CBC8]`.
+  - En 0x4284E6 y 0x428500, la pareja inútil `fstp qword [esp+34/38]; fld qword [esp+34/38]` (8 bytes) pasa a `fadd qword [0x71CBD8 / 0x71CBD0]; nop; nop`, así que `x = (wx + offX/s) * s`. Se comprobó que esos huecos de la pila se vuelven a escribir antes de leerse.
+  - `Size` y el fotograma siguen siendo W×H (pantalla entera, sin el centrado del motor). La imagen `Vollansichtskarte_WxH.bmp` es un lienzo W×H del color más oscuro de la paleta, con el mapa escalado a 2400s × 1800s en (offX, offY) (`map_canvas` en `patcher.gd`).
+- **Probado** a 2560x1080 con los archivos de la herramienta: mapa centrado con marco negro y ciudades en su sitio (`pruebas/mapa_centrado_2560x1080.png`).
+- **Error durante la prueba:** el primer intento rompió el juego con un fallo de página al escribir en 0x71CBE0, porque `.rsrc` no permitía escribir. Se corrigió con el permiso de escritura indicado al principio de este apartado.
+
+### 24.2 Carta de navegación: margen negro, desplazamiento limitado al mapa
+- `FUN_00471780` dibuja la carta. Copia la textura de fondo (`TEX16036`, `images/Vollansichtskarte.bmp`, 2400x1800, cargada por `BGTexID` en `FUN_00470ef0`) a 1:1 desde la posición de desplazamiento (`obj+0x29E4/+0x29E6`), con el tamaño de la vista (`obj+0x2C/+0x30` = ancho − 284, alto − 42). Si la vista es más grande que la textura, esta se repite.
+- **Intento 1** (código `navclamp`, 0x71C9F8, que se queda en el binario pero sin usar): limitar la vista a 2400x1800. La carta ya no se repetía, pero el resto no se limpiaba y se veía la ciudad de detrás.
+- **Solución:**
+  - La textura lleva un **margen negro** a la derecha y abajo hasta la vista más grande de la lista: `TEX16036 OffsetNSize0 = max(2400, Wmax−284) × max(1800, Hmax−42)`, con la imagen original (sacada de `p2arch0_spa.cpr`) arriba a la izquierda (`chart_pad`). Las ciudades no se mueven, porque sus coordenadas empiezan en la esquina superior izquierda.
+  - El desplazamiento se limitaba con el tamaño de la textura. Probado: con margen se podía llegar hasta la zona negra (`pruebas/carta_margen_sin_limite_prueba.png`). Sus dos únicas consultas, `call 0x410580` en 0x4751F8 (desplazar) y 0x4760E7 (centrar en un punto), pasan a llamar a `chartsize` (0x71CAC3; `e8 c6 78 2a 00` y `e8 d7 69 2a 00`). Esta rutina llama al original y recorta el resultado a 2400x1800.
+  - Así el desplazamiento se detiene en el borde del mapa (probado, `pruebas/carta_navegacion_limite_2560x1080.png`). Con una vista más ancha que 2400, el desplazamiento queda en 0 y el resto de la vista muestra el margen negro.
+- La carta queda **pegada a la izquierda** con el negro a la derecha, no centrada: sus ciudades, barcos y rutas se dibujan sin sumar la posición de la vista, y centrarla obligaría a cambiar muchos más sitios.
+
+### 24.3 Resumen
+- Código nuevo: 630 bytes (0x71C880–0x71CAF6).
+
+  | Rutina | Desplazamiento | VA |
+  |---|---|---|
+  | mapsec | +0x13C | 0x71C9BC |
+  | navclamp (sin usar) | +0x178 | 0x71C9F8 |
+  | scaleset | +0x1A4 | 0x71CA24 |
+  | chartsize | +0x243 | 0x71CAC3 |
+
+- Datos en tiempo de ejecución en 0x71CBC0–0x71CBE8.
+- El `.exe` de la herramienta es idéntico byte a byte al probado.
+- **Sin probar aquí:** anchos de más de 2560 (3440x1440, 3840x2160). En la pantalla virtual de pruebas el juego no pasa de la carga con esos anchos; ya ocurría antes de estos cambios con la lista de 16 de la persona.

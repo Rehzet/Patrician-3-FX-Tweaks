@@ -36,9 +36,9 @@ const TBL_VA := 0x71cc00     # {width, height} x 16
 const LBLPTR_VA := 0x71cc80  # pointer to each menu text x 16
 const LBLSTR_VA := 0x71ccc0  # menu texts, 12 bytes each
 
-## asm/cave.S assembled at 0x71c880 (376 bytes): select +0x00, next +0x27, prev +0x32,
-## available +0x3d, setdepth +0x57, arrows +0x7b, resize +0xd3, mapsec +0x13c.
-const CAVE_HEX := "8b44240485c07d0231c08b15fccb710039d07c038d42ff89410451e85b000000598b4104c204008b41044050e8cfffffffc38b41044850e8c4ffffffc38b44240485c07c0d3b05fccb71007d05b001c2040031c0c204008b44240485c07d0231c083f8017e05b80100000089410851e807000000598b4108c2040053565789ce31db8b460485c07e0383cb018b15fccb71004a39d07d0383cb028b460885c07e0383cb0483f8017d0383cb0831ff8b4cbe0c85c9741389d889fa5189d1d3e85983e001508b01ff50344783ff047cdf5f5e5bc3608b3dd0276e0081ef1c0100008b1dd4276e0081eb580200008d8e900a00008b81a000000085c074098b0085c074038978088d8ef00d00008b81a000000085c074098b0085c0740389580c8d8ef00d00006858020000578b01ff5078618b86900a000068cc064500c3a1d0276e008b15d4276e0031c93b0dfccb710073153b04cd00cc710075093b14cd04cc7100740841ebe3b9ffffffff8d4103505189e1685c074500c3"
+## asm/cave.S assembled at 0x71c880 (630 bytes): select +0x00, next +0x27, prev +0x32,
+## available +0x3d, setdepth +0x57, arrows +0x7b, resize +0xd3, mapsec +0x13c, scaleset +0x1a4, chartsize +0x243 (navclamp +0x178 is kept but not used).
+const CAVE_HEX := "8b44240485c07d0231c08b15fccb710039d07c038d42ff89410451e85b000000598b4104c204008b41044050e8cfffffffc38b41044850e8c4ffffffc38b44240485c07c0d3b05fccb71007d05b001c2040031c0c204008b44240485c07d0231c083f8017e05b80100000089410851e807000000598b4108c2040053565789ce31db8b460485c07e0383cb018b15fccb71004a39d07d0383cb028b460885c07e0383cb0483f8017d0383cb0831ff8b4cbe0c85c9741389d889fa5189d1d3e85983e001508b01ff50344783ff047cdf5f5e5bc3608b3dd0276e0081ef1c0100008b1dd4276e0081eb580200008d8e900a00008b81a000000085c074098b0085c074038978088d8ef00d00008b81a000000085c074098b0085c0740389580c8d8ef00d00006858020000578b01ff5078618b86900a000068cc064500c3a1d0276e008b15d4276e0031c93b0dfccb710073153b04cd00cc710075093b14cd04cc7100740841ebe3b9ffffffff8d4103505189e1685c074500c38b7e3081ff080700007e08bf08070000897e308b562c81fa600900007e08ba6009000089562c68b2174700c331c089814c020000898160020000db412cdc35d0d46600db4130dc35c8d46600dbf17204ddd8eb02ddd9dd9168020000dd9170020000d9c0dc0dd0d46600dd1de0cb7100db412cdc25e0cb7100dc0dd8d46600d9c0dc05d8d46600dd1dc0cb7100d8f1dd1dd0cb7100d9c0dc0dc8d46600dd1de0cb7100db4130dc25e0cb7100dc0dd8d46600d9c0dc05d8d46600dd1dc8cb7100d8f1dd1dd8cb7100ddd8c3ff742408ff742408e8b03acfff83c4088b4c24088139600900007e06c70160090000817904080700007e07c7410408070000c3"
 
 ## Old functions of the menu's mode object, replaced by a jump to the new code.
 const HOOKS := [
@@ -49,6 +49,7 @@ const HOOKS := [
 	{"va": 0x4295f0, "to": 0x57, "orig": "8b44240453bb", "what": "profundidad de color (FUN_004295f0)"},
 	{"va": 0x429760, "to": 0x7b, "orig": "83ec188b4108", "what": "activar botones (FUN_00429760)"},
 	{"va": 0x450757, "to": 0x13c, "orig": "6a02518bcc", "what": "mapa a pantalla completa: sección de accelMap.ini propia de cada resolución (FUN_00450620)"},
+	{"va": 0x428210, "to": 0x1a4, "orig": "83ec08db41", "what": "mapa a pantalla completa: escala uniforme y centrado (FUN_00428210)"},
 ]
 
 ## The five places that turn the menu index into width/height now read the table.
@@ -71,6 +72,19 @@ const SMALL_PATCHES := [
 	{"va": 0x450ddb, "orig": "2d00040000", "new": "2dffffffff", "what": "FUN_00450bc0: margen de 14 px"},
 	{"va": 0x42838b, "orig": "7411", "new": "eb11", "what": "FUN_00428260: gráfico del diseño grande"},
 	{"va": 0x485a7c, "orig": "78026a00", "new": "80cc7100", "what": "FUN_004854d0: tabla de textos nueva"},
+	# sea chart: its two scroll limits read the background size through chartsize
+	# (0x71cac3), which caps it at the map's 2400 x 1800 even when the texture carries
+	# a black margin for wide screens
+	{"va": 0x4751f8, "orig": "e883b3f9ff", "new": "e8c6782a00", "what": "carta de navegación: límite de desplazamiento (FUN_00475xxx)"},
+	{"va": 0x4760e7, "orig": "e894a4f9ff", "new": "e8d7692a00", "what": "carta de navegación: límite al centrar (0x4760a0)"},
+	# full-screen map: the three places that turn world coordinates into screen ones
+	# now add the centring offsets that scaleset stores (0x71cbc0..0x71cbd8)
+	{"va": 0x428db0, "orig": "dc05d8d46600", "new": "dc05c0cb7100", "what": "FUN_00428260: x + desplazamiento (barcos)"},
+	{"va": 0x428de4, "orig": "dc05d8d46600", "new": "dc05c8cb7100", "what": "FUN_00428260: y + desplazamiento (barcos)"},
+	{"va": 0x428e24, "orig": "dc05d8d46600", "new": "dc05c0cb7100", "what": "FUN_00428260: x + desplazamiento (marcas)"},
+	{"va": 0x428e59, "orig": "dc05d8d46600", "new": "dc05c8cb7100", "what": "FUN_00428260: y + desplazamiento (marcas)"},
+	{"va": 0x4284e6, "orig": "dd5c2434dd442434", "new": "dc05d8cb71009090", "what": "FUN_00428260: y + desplazamiento (ciudades)"},
+	{"va": 0x428500, "orig": "dd5c2438dd442438", "new": "dc05d0cb71009090", "what": "FUN_00428260: x + desplazamiento (ciudades)"},
 ]
 const RESIZE_HOOK_VA := 0x4506c6   # start of the large-layout branch (mov eax,[esi+0xa90])
 const RESIZE_HOOK_ORIG := "8b86900a0000"
@@ -208,7 +222,7 @@ static func patch_exe(src: PackedByteArray, entries: Array) -> Dictionary:
 
 	# 1) new code
 	_put(d, CAVE_VA, CAVE_HEX.hex_decode())
-	res.changes.append({"what": "código nuevo del menú, del marco y del mapa (376 bytes en 0x71c880)"})
+	res.changes.append({"what": "código nuevo del menú, del marco y del mapa (630 bytes en 0x71c880)"})
 	# 2) hooks
 	for h in HOOKS:
 		_put(d, h.va, _jmp(h.va, CAVE_VA + int(h.to)))
@@ -244,7 +258,7 @@ static func patch_exe(src: PackedByteArray, entries: Array) -> Dictionary:
 	res.changes.append({"what": "menú con %d resoluciones: %s" % [entries.size(), ", ".join(menu_labels(entries))]})
 	# 5) .rsrc: whole tail loaded, readable + executable
 	d.encode_u32(sh + 8, 0x7000)
-	d.encode_u32(sh + 36, d.decode_u32(sh + 36) | 0x20000020)
+	d.encode_u32(sh + 36, d.decode_u32(sh + 36) | 0xA0000020)
 	res.data = d
 	res.ok = true
 	return res
@@ -276,6 +290,55 @@ static func verify_exe(d: PackedByteArray, entries: Array) -> Dictionary:
 
 # ---------------------------------------------------------------- INI files
 
+## The sea chart (FUN_00471780) copies its 2400 x 1800 background 1:1 into a view of
+## (width − 284) x (height − 42); a bigger view used to repeat the map. The texture
+## gets a black margin up to the biggest view in the list.
+const CHART_W := 2400
+const CHART_H := 1800
+const CHART_TOP := 42
+
+
+static func chart_size(entries: Array) -> Vector2i:
+	var m := largest(entries)
+	return Vector2i(maxi(CHART_W, m.x - SIDE_PANEL_W), maxi(CHART_H, m.y - CHART_TOP))
+
+
+## The chart image with the margin: the original pixels at the top-left, the palette's
+## darkest colour everywhere else.
+static func chart_pad(d: PackedByteArray, nw: int, nh: int) -> PackedByteArray:
+	var bi := bmp_info(d)
+	if bi.is_empty() or bi.bpp != 8 or bi.comp != 0:
+		return PackedByteArray()
+	var w: int = bi.w
+	var h: int = absi(bi.h)
+	var pix: int = bi.pix
+	var stride := (w + 3) & ~3
+	var nstride := (nw + 3) & ~3
+	var black := 0
+	var best := 1 << 30
+	for i in range((pix - 54) / 4):
+		var sum: int = d[54 + i * 4] + d[55 + i * 4] + d[56 + i * 4]
+		if sum < best:
+			best = sum
+			black = i
+	var top_down: bool = bi.h < 0
+	var body := PackedByteArray()
+	body.resize(nstride * nh)
+	body.fill(black)
+	for r in mini(h, nh):
+		var srow := pix + (r if top_down else h - 1 - r) * stride
+		var drow := (r if top_down else nh - 1 - r) * nstride
+		for c in mini(w, nw):
+			body[drow + c] = d[srow + c]
+	var header := d.slice(0, pix)
+	header.encode_u32(2, header.size() + body.size())
+	header.encode_s32(18, nw)
+	header.encode_s32(22, -nh if top_down else nh)
+	header.encode_u32(34, body.size())
+	header.append_array(body)
+	return header
+
+
 ## The large layout's files are sized for the largest resolution; the new code
 ## trims the bar and panel to the real size while the game runs.
 static func ini_rules(entries: Array) -> Dictionary:
@@ -293,6 +356,9 @@ static func ini_rules(entries: Array) -> Dictionary:
 			"TEX9": {"TextureFile": "images/HauptscreenE1280.bmp", "OffsetNSize0": "0 0 %d %d" % [SIDE_PANEL_W, ph]},
 			"TEX11": {"TextureFile": "images/HauptscreenA1280.bmp", "OffsetNSize0": "0 0 %d %d" % [bw, BAR_H]},
 			"TEX30024": {"TextureFile": "images/Vollansichtskarte1280.bmp", "OffsetNSize0": "0 0 1280 1024"},
+			# sea chart background: the 2400 x 1800 map with a black margin to the right and
+			# below, as big as the widest/tallest chart view in the list
+			"TEX16036": {"TextureFile": "images/Vollansichtskarte.bmp", "OffsetNSize0": "0 0 %d %d" % [chart_size(entries).x, chart_size(entries).y]},
 		},
 		"screenGame.ini": {
 			"ANIM42": {"Frame0": "11 0 0 0 0 %d %d 0" % [bw, BAR_H]},
@@ -449,6 +515,56 @@ static func bmp_info(d: PackedByteArray) -> Dictionary:
 
 ## Resizes an uncompressed 8-bit (palette) BMP, keeping its palette exactly.
 ## "stretch": nearest neighbour. "bar": keep `cap` columns at each end, repeat the middle.
+## The full-screen map for one resolution: a W x H canvas in the palette's darkest
+## colour with the 2400 x 1800 map scaled uniformly (s = min(W/2400, H/1800)) and
+## centred, the same placement scaleset (0x71ca24) gives the towns.
+static func map_canvas(d: PackedByteArray, nw: int, nh: int) -> PackedByteArray:
+	var bi := bmp_info(d)
+	if bi.is_empty() or bi.bpp != 8 or bi.comp != 0:
+		return PackedByteArray()
+	var w: int = bi.w
+	var h: int = absi(bi.h)
+	var pix: int = bi.pix
+	var stride := (w + 3) & ~3
+	var nstride := (nw + 3) & ~3
+	var black := 0
+	var best := 1 << 30
+	for i in range((pix - 54) / 4):
+		var sum: int = d[54 + i * 4] + d[55 + i * 4] + d[56 + i * 4]
+		if sum < best:
+			best = sum
+			black = i
+	var s := minf(nw / 2400.0, nh / 1800.0)
+	var mw := int(2400.0 * s + 0.5)
+	var mh := int(1800.0 * s + 0.5)
+	var ox := int((nw - 2400.0 * s) / 2.0 + 0.5)
+	var oy := int((nh - 1800.0 * s) / 2.0 + 0.5)
+	mw = mini(mw, nw - ox)
+	mh = mini(mh, nh - oy)
+	var body := PackedByteArray()
+	body.resize(nstride * nh)
+	body.fill(black)
+	var xmap := PackedInt32Array()
+	xmap.resize(mw)
+	for c in mw:
+		xmap[c] = mini(w - 1, int(c * w / mw))
+	var top_down: bool = bi.h < 0
+	for r in mh:
+		var sy := mini(h - 1, int(r * h / mh))      # source row counted from the top
+		var srow := pix + (sy if top_down else h - 1 - sy) * stride
+		var dy := oy + r
+		var drow := (dy if top_down else nh - 1 - dy) * nstride + ox
+		for c in mw:
+			body[drow + c] = d[srow + xmap[c]]
+	var header := d.slice(0, pix)
+	header.encode_u32(2, header.size() + body.size())
+	header.encode_s32(18, nw)
+	header.encode_s32(22, -nh if top_down else nh)
+	header.encode_u32(34, body.size())
+	header.append_array(body)
+	return header
+
+
 static func resize_bmp8(d: PackedByteArray, nw: int, nh: int, mode: String = "stretch", cap: int = BAR_CAP) -> PackedByteArray:
 	var bi := bmp_info(d)
 	if bi.is_empty() or bi.bpp != 8 or bi.comp != 0:
@@ -493,11 +609,12 @@ static func image_rules(entries: Array) -> Array:
 		{"src": "HauptscreenE1280.bmp", "file": "HauptscreenE1280.bmp", "w": SIDE_PANEL_W, "h": m.y - TOP_ROWS, "mode": "stretch", "what": "panel de abajo a la derecha"},
 		# the game's own map, back at its original size (an older version of the mod enlarged it)
 		{"src": "Vollansichtskarte1280.bmp", "file": "Vollansichtskarte1280.bmp", "w": -1, "h": -1, "mode": "copy", "what": "mapa original"},
+		{"src": "Vollansichtskarte.bmp", "file": "Vollansichtskarte.bmp", "w": chart_size(entries).x, "h": chart_size(entries).y, "mode": "pad", "what": "carta de navegación con margen negro"},
 	]
-	# one full-screen map per resolution, the original map stretched to exactly that size
+	# one full-screen map per resolution: the original map, uniformly scaled and centred on black
 	for i in range(1, entries.size()):
 		var e: Dictionary = entries[i]
-		out.append({"src": "Vollansichtskarte1280.bmp", "file": map_image_name(e.w, e.h), "w": e.w, "h": e.h, "mode": "stretch", "what": "mapa a pantalla completa"})
+		out.append({"src": "Vollansichtskarte1280.bmp", "file": map_image_name(e.w, e.h), "w": e.w, "h": e.h, "mode": "canvas", "what": "mapa a pantalla completa, centrado con marco negro"})
 	return out
 
 
@@ -600,7 +717,7 @@ static func build_mod(src_dir: String, out_dir: String, entries: Array, backup_d
 	log.append("✓ Mapa a pantalla completa: %d secciones en accelMap.ini, %d texturas en textures.ini y scrollmaps.ini" % [entries.size() - 1, entries.size() - 1])
 	for ir in image_rules(entries):
 		var srcbmp := _read(data_dir.path_join("images").path_join(ir.src))
-		var out := srcbmp if ir.mode == "copy" else resize_bmp8(srcbmp, ir.w, ir.h, ir.mode)
+		var out := srcbmp if ir.mode == "copy" else (map_canvas(srcbmp, ir.w, ir.h) if ir.mode == "canvas" else (chart_pad(srcbmp, ir.w, ir.h) if ir.mode == "pad" else resize_bmp8(srcbmp, ir.w, ir.h, ir.mode)))
 		if out.is_empty():
 			log.append("✗ No pude leer images/" + ir.src)
 			return r

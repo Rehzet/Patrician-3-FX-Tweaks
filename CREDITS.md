@@ -9,6 +9,7 @@ Archivos originales del juego Patrician III (Ascaron / FX Interactive), usados p
 | `originales/scripts/screenGame.ini` | mismo repositorio, `p3_hex_replace/ORIGINALES/scripts/screenGame.ini` |
 | `originales/scripts/textures.ini` | mismo repositorio, `p3_hex_replace/ORIGINALES/scripts/textures.ini` |
 | `originales/images/HauptscreenA1280.bmp`, `HauptscreenA1280_short.bmp`, `HauptscreenE1280.bmp`, `HauptscreenE1280_small.bmp`, `Vollansichtskarte1280.bmp` | mismo repositorio, `p3_hex_replace/ORIGINALES/images/` |
+| `originales/images/Vollansichtskarte.bmp` | sacado de `p2arch0_spa.cpr` de la instalación del juego (la carta de navegación, 2400 x 1800) |
 | `originales/scripts/scrollmaps.ini` | sacado de `p2arch0_spa.cpr` de la instalación del juego (~/Games/patrician3/prefix/drive_c/Program Files (x86)/Patrician III - Imperio de los Mares) |
 | `originales/p3-icon-hd.png` | /home/rehzet/Documentos/Proyectos/patrician/Originales/Extras/p3-icon-hd.png |
 | `mod/…/` | archivos anteriores modificados por este mod |

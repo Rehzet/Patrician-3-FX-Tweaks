@@ -24,6 +24,14 @@ put(0x450bd5, bytes.fromhex('3dffffffff'), bytes.fromhex('3d00040000'))
 put(0x450be1, b'\x90\x90', bytes.fromhex('7545'))
 put(0x450ddb, bytes.fromhex('2dffffffff'), bytes.fromhex('2d00040000'))
 put(0x450757, jmp(0x450757, CAVE+0x13c), bytes.fromhex('6a02518bcc'))
+put(0x428210, jmp(0x428210, CAVE+0x1a4), bytes.fromhex('83ec08db41'))
+def call(src_va, tgt): return b'\xe8'+struct.pack('<i', tgt-(src_va+5))
+put(0x4751f8, call(0x4751f8, CAVE+0x243), bytes.fromhex('e883b3f9ff'))
+put(0x4760e7, call(0x4760e7, CAVE+0x243), bytes.fromhex('e894a4f9ff'))
+for va,dd in [(0x428db0,0x71cbc0),(0x428e24,0x71cbc0),(0x428de4,0x71cbc8),(0x428e59,0x71cbc8)]:
+    put(va, b'\xdc\x05'+struct.pack('<I',dd), bytes.fromhex('dc05d8d46600'))
+put(0x4284e6, b'\xdc\x05'+struct.pack('<I',0x71cbd8)+b'\x90\x90', bytes.fromhex('dd5c2434dd442434'))
+put(0x428500, b'\xdc\x05'+struct.pack('<I',0x71cbd0)+b'\x90\x90', bytes.fromhex('dd5c2438dd442438'))
 put(0x42838b, bytes.fromhex('eb11'), bytes.fromhex('7411'))
 put(0x485a7c, struct.pack('<I',0x71cc80), struct.pack('<I',0x6a0278))
 for line in open('sites.out'):
@@ -39,6 +47,6 @@ pe=struct.unpack_from('<I',d,0x3c)[0]; opt=struct.unpack_from('<H',d,pe+20)[0]
 sh=pe+24+opt+3*40
 assert d[sh:sh+5]==b'.rsrc'
 struct.pack_into('<I',d,sh+8,0x7000)
-ch=struct.unpack_from('<I',d,sh+36)[0]; struct.pack_into('<I',d,sh+36,ch|0x20000020)
+ch=struct.unpack_from('<I',d,sh+36)[0]; struct.pack_into('<I',d,sh+36,ch|0xA0000020)
 open(dst,'wb').write(d)
 print('ok', len(ENTRIES))

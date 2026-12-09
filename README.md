@@ -25,6 +25,8 @@ Las capturas están en `pruebas/`.
 
 **Mapa a pantalla completa:** cada resolución tiene su propio mapa, sin deformar, centrado y con marco negro; las ciudades se desplazan con él. Probado a 2560 x 1080 (`pruebas/mapa_centrado_2560x1080.png`).
 
+**Tecla M:** abre y cierra el mapa a pantalla completa, igual que F12 (el atajo que ya traía el juego). No funciona mientras hay un aviso en pantalla, igual que F12.
+
 **Carta de navegación** (la vista con nombres de ciudades): en pantallas más anchas o altas que el mapa (2400 x 1800 de vista), lo que sobra sale negro en vez de repetir el mapa, y el desplazamiento se detiene en el borde del mapa (`pruebas/carta_navegacion_limite_2560x1080.png`). La carta queda a la izquierda, no centrada.
 
 **Sin probar todavía:** las resoluciones de más de 2560 x 1440 (3440 x 1440, 3840 x 2160), porque la pantalla virtual de pruebas no puede con texturas tan grandes. Con listas muy largas el juego carga muchos mapas grandes a la vez; si notas problemas de memoria, usa una lista más corta.

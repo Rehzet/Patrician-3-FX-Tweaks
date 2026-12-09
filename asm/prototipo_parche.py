@@ -32,6 +32,8 @@ for va,dd in [(0x428db0,0x71cbc0),(0x428e24,0x71cbc0),(0x428de4,0x71cbc8),(0x428
     put(va, b'\xdc\x05'+struct.pack('<I',dd), bytes.fromhex('dc05d8d46600'))
 put(0x4284e6, b'\xdc\x05'+struct.pack('<I',0x71cbd8)+b'\x90\x90', bytes.fromhex('dd5c2434dd442434'))
 put(0x428500, b'\xdc\x05'+struct.pack('<I',0x71cbd0)+b'\x90\x90', bytes.fromhex('dd5c2438dd442438'))
+put(0x44b0ea, jmp(0x44b0ea, CAVE+0x276), bytes.fromhex('a02b276e00'))
+put(0x428a43, jmp(0x428a43, CAVE+0x293), bytes.fromhex('a02b276e00'))
 put(0x42838b, bytes.fromhex('eb11'), bytes.fromhex('7411'))
 put(0x485a7c, struct.pack('<I',0x71cc80), struct.pack('<I',0x6a0278))
 for line in open('sites.out'):

@@ -196,3 +196,15 @@
   71caec:  7e 07                  jle    0x71caf5
   71caee:  c7 41 04 08 07 00 00   mov    DWORD PTR [ecx+0x4],0x708
   71caf5:  c3                     ret
+  71caf6:  a0 fd 26 6e 00         mov    al,ds:0x6e26fd
+  71cafb:  08 05 2b 27 6e 00      or     BYTE PTR ds:0x6e272b,al
+  71cb01:  c6 05 fd 26 6e 00 00   mov    BYTE PTR ds:0x6e26fd,0x0
+  71cb08:  a0 2b 27 6e 00         mov    al,ds:0x6e272b
+  71cb0d:  68 ef b0 44 00         push   0x44b0ef
+  71cb12:  c3                     ret
+  71cb13:  a0 fd 26 6e 00         mov    al,ds:0x6e26fd
+  71cb18:  08 05 2b 27 6e 00      or     BYTE PTR ds:0x6e272b,al
+  71cb1e:  c6 05 fd 26 6e 00 00   mov    BYTE PTR ds:0x6e26fd,0x0
+  71cb25:  a0 2b 27 6e 00         mov    al,ds:0x6e272b
+  71cb2a:  68 48 8a 42 00         push   0x428a48
+  71cb2f:  c3                     ret

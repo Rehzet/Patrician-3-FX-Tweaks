@@ -250,4 +250,24 @@ chartsize:
         jle 51f
         mov dword ptr [ecx+4], 1800
 51:     ret
+
+/* mkey: the M key works like F12, the game's own map shortcut. The game keeps one
+   byte per virtual key at 0x6E26B0 + VK; F12 (0x7B) is 0x6E272B, M (0x4D) is 0x6E26FD.
+   M's state is merged into F12's byte and cleared, then the original code goes on
+   reading F12: at 0x44B0EA (game screen: open the map, FUN_0044a3f0) and at 0x428A43
+   (map screen: close it). */
+mkey_open:
+        mov al, byte ptr [0x6e26fd]
+        or byte ptr [0x6e272b], al
+        mov byte ptr [0x6e26fd], 0
+        mov al, byte ptr [0x6e272b]
+        push 0x44b0ef
+        ret
+mkey_close:
+        mov al, byte ptr [0x6e26fd]
+        or byte ptr [0x6e272b], al
+        mov byte ptr [0x6e26fd], 0
+        mov al, byte ptr [0x6e272b]
+        push 0x428a48
+        ret
 cave_end:

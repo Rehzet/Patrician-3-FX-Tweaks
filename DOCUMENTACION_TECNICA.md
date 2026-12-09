@@ -628,3 +628,35 @@ La sección `.rsrc` pasa a ser también escribible (Characteristics `0x60000060`
 - Datos en tiempo de ejecución en 0x71CBC0–0x71CBE8.
 - El `.exe` de la herramienta es idéntico byte a byte al probado.
 - **Sin probar aquí:** anchos de más de 2560 (3440x1440, 3840x2160). En la pantalla virtual de pruebas el juego no pasa de la carga con esos anchos; ya ocurría antes de estos cambios con la lista de 16 de la persona.
+
+## 25. Tecla M para abrir y cerrar el mapa
+
+### 25.1 Cómo gestiona el juego los atajos
+- El juego guarda un byte por tecla en `0x6E26B0 + código de tecla virtual` (bloque de 0x40 dwords que se pone a cero con `rep stos` al abrir pantallas). Por ejemplo, F6 (0x75) = 0x6E2725, F7 (0x76) = 0x6E2726 y F12 (0x7B) = 0x6E272B.
+- En el bucle de la partida (función de la vtable 0x66F6BC, desde 0x44A3F0), cada botón de la fila de iconos comprueba primero si se ha pulsado (`FUN_0041c470`). Si no, comprueba si acepta atajos (`vfunc 0x38`) y si su tecla está pulsada:
+  - Para el botón del mapa (`obj+0x1608`), la tecla es **F12**. 0x44B0EA lee el byte, lo «envejece» (`(b>>1 & 0x7E) | (b & 0xFE)`) y, si no era cero, salta a 0x44B24D. Allí limpia todas las teclas y manda el comando 200 (`FUN_00536d00` + `FUN_0054c050`), que abre el mapa.
+- En la pantalla del mapa (`FUN_00428260`…), 0x428A43 lee el mismo byte de F12 y lo suma a la marca de cierre (`obj+0x24C`).
+- Probado: F12 abre y cierra el mapa a pantalla completa.
+
+### 25.2 El cambio
+- Dos rutinas nuevas, `mkey_open` (0x71CAF6) y `mkey_close` (0x71CB13). Cada una hace:
+  ```asm
+  mov al,[0x6E26FD]        ; byte de la tecla M (VK 0x4D)
+  or  [0x6E272B],al        ; se suma al de F12
+  mov byte [0x6E26FD],0
+  mov al,[0x6E272B]        ; la instrucción original sustituida
+  push 0x44B0EF / 0x428A48 ; volver
+  ret
+  ```
+- Desvíos:
+
+  | VA | Original | Nuevo |
+  |---|---|---|
+  | 0x44B0EA | `a0 2b 27 6e 00` | `e9 07 1a 2d 00` |
+  | 0x428A43 | `a0 2b 27 6e 00` | `e9 cb 40 2f 00` |
+
+- Así la M se comporta exactamente como F12 (mismas condiciones y misma limpieza), y no reabre el mapa al cerrarlo.
+- El código nuevo ocupa ahora 688 bytes (0x71C880–0x71CB30).
+
+### 25.3 Probado
+En la copia del juego, a 2560x1080, con el `.exe` idéntico al de la herramienta (`pruebas/tecla_M_abrir_cerrar.png`): M abre el mapa y M lo cierra. Igual que con F12, la tecla no hace nada mientras hay un aviso del juego en pantalla.

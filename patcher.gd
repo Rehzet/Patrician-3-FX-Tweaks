@@ -36,9 +36,9 @@ const TBL_VA := 0x71cc00     # {width, height} x 16
 const LBLPTR_VA := 0x71cc80  # pointer to each menu text x 16
 const LBLSTR_VA := 0x71ccc0  # menu texts, 12 bytes each
 
-## asm/cave.S assembled at 0x71c880 (688 bytes): select +0x00, next +0x27, prev +0x32,
-## available +0x3d, setdepth +0x57, arrows +0x7b, resize +0xd3, mapsec +0x13c, scaleset +0x1a4, chartsize +0x243, mkey_open +0x276, mkey_close +0x293 (navclamp +0x178 is kept but not used).
-const CAVE_HEX := "8b44240485c07d0231c08b15fccb710039d07c038d42ff89410451e85b000000598b4104c204008b41044050e8cfffffffc38b41044850e8c4ffffffc38b44240485c07c0d3b05fccb71007d05b001c2040031c0c204008b44240485c07d0231c083f8017e05b80100000089410851e807000000598b4108c2040053565789ce31db8b460485c07e0383cb018b15fccb71004a39d07d0383cb028b460885c07e0383cb0483f8017d0383cb0831ff8b4cbe0c85c9741389d889fa5189d1d3e85983e001508b01ff50344783ff047cdf5f5e5bc3608b3dd0276e0081ef1c0100008b1dd4276e0081eb580200008d8e900a00008b81a000000085c074098b0085c074038978088d8ef00d00008b81a000000085c074098b0085c0740389580c8d8ef00d00006858020000578b01ff5078618b86900a000068cc064500c3a1d0276e008b15d4276e0031c93b0dfccb710073153b04cd00cc710075093b14cd04cc7100740841ebe3b9ffffffff8d4103505189e1685c074500c38b7e3081ff080700007e08bf08070000897e308b562c81fa600900007e08ba6009000089562c68b2174700c331c089814c020000898160020000db412cdc35d0d46600db4130dc35c8d46600dbf17204ddd8eb02ddd9dd9168020000dd9170020000d9c0dc0dd0d46600dd1de0cb7100db412cdc25e0cb7100dc0dd8d46600d9c0dc05d8d46600dd1dc0cb7100d8f1dd1dd0cb7100d9c0dc0dc8d46600dd1de0cb7100db4130dc25e0cb7100dc0dd8d46600d9c0dc05d8d46600dd1dc8cb7100d8f1dd1dd8cb7100ddd8c3ff742408ff742408e8b03acfff83c4088b4c24088139600900007e06c70160090000817904080700007e07c7410408070000c3a0fd266e0008052b276e00c605fd266e0000a02b276e0068efb04400c3a0fd266e0008052b276e00c605fd266e0000a02b276e0068488a4200c3"
+## asm/cave.S assembled at 0x71c880 (772 bytes): select +0x00, next +0x27, prev +0x32,
+## available +0x3d, setdepth +0x57, arrows +0x7b, resize +0xd3, mapsec +0x13c, scaleset +0x1a4, chartsize +0x243, mkey_open +0x276, mkey_close +0x2e7 (navclamp +0x178 is kept but not used).
+const CAVE_HEX := "8b44240485c07d0231c08b15fccb710039d07c038d42ff89410451e85b000000598b4104c204008b41044050e8cfffffffc38b41044850e8c4ffffffc38b44240485c07c0d3b05fccb71007d05b001c2040031c0c204008b44240485c07d0231c083f8017e05b80100000089410851e807000000598b4108c2040053565789ce31db8b460485c07e0383cb018b15fccb71004a39d07d0383cb028b460885c07e0383cb0483f8017d0383cb0831ff8b4cbe0c85c9741389d889fa5189d1d3e85983e001508b01ff50344783ff047cdf5f5e5bc3608b3dd0276e0081ef1c0100008b1dd4276e0081eb580200008d8e900a00008b81a000000085c074098b0085c074038978088d8ef00d00008b81a000000085c074098b0085c0740389580c8d8ef00d00006858020000578b01ff5078618b86900a000068cc064500c3a1d0276e008b15d4276e0031c93b0dfccb710073153b04cd00cc710075093b14cd04cc7100740841ebe3b9ffffffff8d4103505189e1685c074500c38b7e3081ff080700007e08bf08070000897e308b562c81fa600900007e08ba6009000089562c68b2174700c331c089814c020000898160020000db412cdc35d0d46600db4130dc35c8d46600dbf17204ddd8eb02ddd9dd9168020000dd9170020000d9c0dc0dd0d46600dd1de0cb7100db412cdc25e0cb7100dc0dd8d46600d9c0dc05d8d46600dd1dc0cb7100d8f1dd1dd0cb7100d9c0dc0dc8d46600dd1de0cb7100db4130dc25e0cb7100dc0dd8d46600d9c0dc05d8d46600dd1dc8cb7100d8f1dd1dd8cb7100ddd8c3ff742408ff742408e8b03acfff83c4088b4c24088139600900007e06c70160090000817904080700007e07c7410408070000c3a0fd266e0084c0745dc605fd266e0000608b0dc0346f0085c9744ae86a9dceff84c00f94c30fb6db8b0dc0346f00538b01ff90cc0000008b0dc0346f00538b01ff503483f3018b0d2c88700085c97415538b01ff90cc0000008b0d2c887000538b01ff503461a02b276e0068efb04400c3a0fd266e0008052b276e00c605fd266e0000a02b276e0068488a4200c3"
 
 ## Old functions of the menu's mode object, replaced by a jump to the new code.
 const HOOKS := [
@@ -77,10 +77,10 @@ const SMALL_PATCHES := [
 	# a black margin for wide screens
 	{"va": 0x4751f8, "orig": "e883b3f9ff", "new": "e8c6782a00", "what": "carta de navegación: límite de desplazamiento (FUN_00475xxx)"},
 	{"va": 0x4760e7, "orig": "e894a4f9ff", "new": "e8d7692a00", "what": "carta de navegación: límite al centrar (0x4760a0)"},
-	# M key = F12 (the game's map shortcut): both reads of F12's key byte go through
-	# mkey_open / mkey_close, which merge M (0x6e26fd) into F12 (0x6e272b) first
-	{"va": 0x44b0ea, "orig": "a02b276e00", "new": "e9071a2d00", "what": "tecla M abre el mapa (FUN_0044a3f0, como F12)"},
-	{"va": 0x428a43, "orig": "a02b276e00", "new": "e9cb402f00", "what": "tecla M cierra el mapa (pantalla del mapa, como F12)"},
+	# M key: in the game screen it toggles the interactive sea chart (as clicking the sea
+	# minimap does); in the full-screen map it closes it like F12 (mkey_close)
+	{"va": 0x44b0ea, "orig": "a02b276e00", "new": "e9071a2d00", "what": "tecla M abre o cierra la carta de navegación (como el minimapa, 0x493d77)"},
+	{"va": 0x428a43, "orig": "a02b276e00", "new": "e91f412f00", "what": "tecla M cierra el mapa a pantalla completa (como F12)"},
 	# full-screen map: the three places that turn world coordinates into screen ones
 	# now add the centring offsets that scaleset stores (0x71cbc0..0x71cbd8)
 	{"va": 0x428db0, "orig": "dc05d8d46600", "new": "dc05c0cb7100", "what": "FUN_00428260: x + desplazamiento (barcos)"},
@@ -226,7 +226,7 @@ static func patch_exe(src: PackedByteArray, entries: Array) -> Dictionary:
 
 	# 1) new code
 	_put(d, CAVE_VA, CAVE_HEX.hex_decode())
-	res.changes.append({"what": "código nuevo del menú, del marco y del mapa (688 bytes en 0x71c880)"})
+	res.changes.append({"what": "código nuevo del menú, del marco y del mapa (772 bytes en 0x71c880)"})
 	# 2) hooks
 	for h in HOOKS:
 		_put(d, h.va, _jmp(h.va, CAVE_VA + int(h.to)))

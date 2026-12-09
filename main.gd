@@ -433,7 +433,7 @@ func _run_self_test() -> void:
 		var tex := FileAccess.get_file_as_string(out.path_join("scripts/textures.ini"))
 		var sm := FileAccess.get_file_as_string(out.path_join("scripts/scrollmaps.ini"))
 		var map := P3Patcher.bmp_info(FileAccess.get_file_as_bytes(out.path_join("images/Vollansichtskarte_3440x1440.bmp")))
-		ok = v.ok and v.count == 7 and v.hooks == 7 \
+		ok = v.ok and v.count == 7 and v.hooks == 8 \
 			and P3Patcher.ini_value(accel, "SCREEN9", "Size") == "3440 1440" \
 			and P3Patcher.ini_value(accel, "ANIM9", "Frame0") == "30106 0 0 0 0 3440 1440 0" \
 			and P3Patcher.ini_value(tex, "TEX30106", "OffsetNSize0") == "0 0 3440 1440" \

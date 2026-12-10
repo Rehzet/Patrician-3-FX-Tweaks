@@ -1,14 +1,14 @@
 extends Control
-## Patrician III — the game's own options menu with a longer list of resolutions.
-## This window only picks the list and writes the game's modified files; the mod
-## itself is just those files in the game folder.
+## Patrician III 1.13 (FX) — mod that extends the game's own options menu with more
+## resolutions. The person picks their game folder; the tool reads the game's own
+## files from it, always backs up what it replaces, installs, and can restore.
 
 const PRESETS := [
 	[1024, 768], [1280, 720], [1280, 800], [1280, 1024], [1366, 768], [1440, 900], [1600, 900],
 	[1680, 1050], [1920, 1080], [1920, 1200], [2560, 1080], [2560, 1440], [2560, 1600],
 	[3440, 1440], [3840, 2160],
 ]
-const MOD_FOLDER := "res://mod"
+const WARNING := "Atención: si en el juego eliges una resolución que tu pantalla o tu tarjeta gráfica no admiten, el juego se cierra de golpe (crashea) al empezar o cargar la partida. Elige solo resoluciones que tu monitor pueda mostrar. Si te pasa, abre el juego, entra en Opciones desde el menú principal y elige otra resolución antes de cargar."
 
 var entries: Array = P3Patcher.DEFAULT_ENTRIES.duplicate(true)
 var game_dir := ""
@@ -17,17 +17,19 @@ var list: ItemList
 var spin_w: SpinBox
 var spin_h: SpinBox
 var count_label: Label
-var source_label: Label
-var install_check: CheckBox
-var dest_label: Label
+var folder_label: Label
+var suggest_btn: Button
+var install_btn: Button
+var restore_btn: Button
+var warning_label: Label
 var log_box: RichTextLabel
-var make_btn: Button
 var dir_dialog: FileDialog
 var _syncing := false
 
 var shot_path := ""
 var test_path := ""
-var make_path := ""
+var install_path := ""
+var restore_path := ""
 var frames := 0
 
 
@@ -49,9 +51,10 @@ func _enter_tree() -> void:
 		match args[i]:
 			"--screenshot": shot_path = _abs(args[i + 1])
 			"--self-test": test_path = _abs(args[i + 1])
-			"--make-mod": make_path = _abs(args[i + 1])
+			"--instalar", "--make-mod": install_path = _abs(args[i + 1])
+			"--restaurar": restore_path = _abs(args[i + 1])
 			"--resoluciones":
-				# e.g. --resoluciones 1280x720,1920x1080,2560x1440 (800 x 600 is always first)
+				# e.g. --resoluciones 1280x720,1920x1080,2560x1440 (800 x 600 always comes first)
 				var chosen := []
 				for part in String(args[i + 1]).split(",", false):
 					var wh := part.strip_edges().split("x")
@@ -62,7 +65,8 @@ func _enter_tree() -> void:
 		get_window().unfocusable = true
 
 
-## Usual places a local install ends up (Windows, or Wine on Linux).
+## Usual places a local install ends up (Windows, or Wine on Linux). Only a suggestion:
+## the person always confirms the folder.
 func game_candidates() -> Array:
 	var home := OS.get_environment("HOME")
 	var names := ["Patrician III - Imperio de los Mares", "Patrician III", "Patrician 3", "FX Interactive/Patrician III", "FX Interactive/Patrician 3", "Ascaron/Patrician III"]
@@ -81,35 +85,24 @@ func game_candidates() -> Array:
 
 func find_installed_game() -> String:
 	for c in game_candidates():
-		# The installed game keeps scripts/ and images/ inside p2arch0_spa.cpr; only the program is loose.
 		if FileAccess.file_exists(String(c).path_join("Patrician3.exe")):
 			return c
 	return ""
 
 
-func originals_dir() -> String:
-	return ProjectSettings.globalize_path("res://originales")
-
-
-func default_out_dir() -> String:
-	return ProjectSettings.globalize_path(MOD_FOLDER).path_join("Patrician3_menu_%d_resoluciones" % entries.size())
-
-
 func _ready() -> void:
-	if make_path != "":
-		var r := P3Patcher.build_mod(originals_dir(), make_path, entries)
+	if install_path != "" or restore_path != "":
+		var r := P3Patcher.install(install_path, entries) if install_path != "" else P3Patcher.restore(restore_path)
 		for line in r.log:
 			print(line)
+		if install_path != "" and r.ok:
+			print(WARNING)
 		get_tree().quit(0 if r.ok else 1)
 		return
 	_build_ui()
 	_fill_list()
-	var found := find_installed_game()
-	if found != "":
-		game_dir = found
-		_log("[color=#a5d6a7]Juego instalado encontrado en %s: se usará tu Patrician3.exe.[/color]" % found)
 	_refresh()
-	_log("[b]Listo.[/b] Marca en la lista las resoluciones que quieres en el menú de Opciones del juego (además de 800 x 600) y pulsa «Crear archivos del juego».")
+	_log("[b]Listo.[/b] 1) Elige la carpeta donde está instalado el juego. 2) Marca las resoluciones. 3) Pulsa «Instalar».")
 
 
 # ---------------------------------------------------------------- UI
@@ -136,35 +129,27 @@ func _build_ui() -> void:
 	root.add_theme_constant_override("separation", 10)
 	add_child(root)
 
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 14)
-	root.add_child(head)
-	var icon := TextureRect.new()
-	icon.custom_minimum_size = Vector2(56, 56)
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	var img := Image.load_from_file(originals_dir().path_join("p3-icon-hd.png"))
-	if img != null:
-		icon.texture = ImageTexture.create_from_image(img)
-	head.add_child(icon)
-	var titles := VBoxContainer.new()
-	head.add_child(titles)
 	var t := Label.new()
 	t.text = "Patrician III · Menú de resoluciones ampliado"
 	t.add_theme_font_size_override("font_size", 28)
 	t.add_theme_color_override("font_color", Color("f2c14e"))
-	titles.add_child(t)
-	var st := Label.new()
-	st.text = "Hasta %d resoluciones en el propio menú de Opciones del juego (versión 1.13 de FX en español)." % P3Patcher.MAX_ENTRIES
-	st.add_theme_color_override("font_color", Color("e9d6a8"))
-	titles.add_child(st)
+	root.add_child(t)
+	var st := _label("Hasta %d resoluciones en el propio menú de Opciones del juego. Solo para Patrician III 1.13, versión de FX en español." % P3Patcher.MAX_ENTRIES)
+	root.add_child(st)
+
+	var warn := PanelContainer.new()
+	warn.add_theme_stylebox_override("panel", _panel_style(Color("6b1d12")))
+	warning_label = _label("⚠ " + WARNING)
+	warning_label.add_theme_color_override("font_color", Color("ffe0c2"))
+	warn.add_child(warning_label)
+	root.add_child(warn)
 
 	var body := HBoxContainer.new()
 	body.size_flags_vertical = SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 14)
 	root.add_child(body)
 	preview = preload("res://preview.gd").new()
-	preview.custom_minimum_size = Vector2(440, 0)
+	preview.custom_minimum_size = Vector2(420, 0)
 	preview.size_flags_vertical = SIZE_EXPAND_FILL
 	body.add_child(preview)
 
@@ -176,14 +161,35 @@ func _build_ui() -> void:
 	col.add_theme_constant_override("separation", 8)
 	right.add_child(col)
 
-	col.add_child(_heading("1. Resoluciones del menú"))
+	col.add_child(_heading("1. Carpeta del juego (obligatorio)"))
+	folder_label = _label("")
+	col.add_child(folder_label)
+	var frow := HBoxContainer.new()
+	frow.add_theme_constant_override("separation", 8)
+	col.add_child(frow)
+	var pick := Button.new()
+	pick.text = "Elegir carpeta del juego…"
+	pick.pressed.connect(func(): dir_dialog.popup_centered_ratio(0.7))
+	frow.add_child(pick)
+	suggest_btn = Button.new()
+	suggest_btn.visible = false
+	suggest_btn.pressed.connect(func(): choose_game_dir(String(suggest_btn.get_meta("dir"))))
+	frow.add_child(suggest_btn)
+	var found := find_installed_game()
+	if found != "":
+		suggest_btn.set_meta("dir", found)
+		suggest_btn.text = "Usar la que he encontrado"
+		suggest_btn.tooltip_text = found
+		suggest_btn.visible = true
+
+	col.add_child(_heading("2. Resoluciones del menú"))
 	count_label = _label("")
 	col.add_child(count_label)
 	list = ItemList.new()
 	list.select_mode = ItemList.SELECT_MULTI
 	list.max_columns = 3
 	list.same_column_width = true
-	list.custom_minimum_size = Vector2(0, 150)
+	list.custom_minimum_size = Vector2(0, 130)
 	list.multi_selected.connect(func(_i, _s): _list_changed())
 	list.item_activated.connect(func(i): preview.current = _index_in_entries(i); preview.queue_redraw())
 	col.add_child(list)
@@ -202,37 +208,28 @@ func _build_ui() -> void:
 	add.pressed.connect(func(): add_resolution(int(spin_w.value), int(spin_h.value)))
 	row.add_child(add)
 
-	col.add_child(_heading("2. Archivos del juego"))
-	source_label = _label("")
-	col.add_child(source_label)
-	var srow := HBoxContainer.new()
-	col.add_child(srow)
-	var pick_game := Button.new()
-	pick_game.text = "Usar mi carpeta del juego…"
-	pick_game.pressed.connect(func(): dir_dialog.popup_centered_ratio(0.7))
-	srow.add_child(pick_game)
-	var use_bundled := Button.new()
-	use_bundled.text = "Usar los originales incluidos"
-	use_bundled.pressed.connect(func(): game_dir = ""; install_check.button_pressed = false; _refresh())
-	srow.add_child(use_bundled)
-	install_check = CheckBox.new()
-	install_check.text = "Instalar directamente en la carpeta del juego (guarda copia de los originales)"
-	install_check.toggled.connect(func(_b): _refresh())
-	col.add_child(install_check)
-	dest_label = _label("")
-	col.add_child(dest_label)
-
-	make_btn = Button.new()
-	make_btn.custom_minimum_size = Vector2(0, 46)
-	make_btn.add_theme_font_size_override("font_size", 20)
-	make_btn.pressed.connect(create_mod)
-	col.add_child(make_btn)
+	col.add_child(_heading("3. Instalar o deshacer"))
+	col.add_child(_label("Antes de cambiar nada se guarda una copia de los archivos originales en la carpeta «%s» dentro del juego. Si no se puede hacer la copia, no se instala." % P3Patcher.BACKUP_DIR))
+	var brow := HBoxContainer.new()
+	brow.add_theme_constant_override("separation", 8)
+	col.add_child(brow)
+	install_btn = Button.new()
+	install_btn.custom_minimum_size = Vector2(0, 44)
+	install_btn.size_flags_horizontal = SIZE_EXPAND_FILL
+	install_btn.add_theme_font_size_override("font_size", 18)
+	install_btn.pressed.connect(install)
+	brow.add_child(install_btn)
+	restore_btn = Button.new()
+	restore_btn.text = "Restaurar originales"
+	restore_btn.custom_minimum_size = Vector2(0, 44)
+	restore_btn.pressed.connect(restore)
+	brow.add_child(restore_btn)
 
 	log_box = RichTextLabel.new()
 	log_box.bbcode_enabled = true
 	log_box.scroll_following = true
 	log_box.size_flags_vertical = SIZE_EXPAND_FILL
-	log_box.custom_minimum_size = Vector2(0, 110)
+	log_box.custom_minimum_size = Vector2(0, 100)
 	log_box.add_theme_stylebox_override("normal", _panel_style(Color("1c1108")))
 	col.add_child(log_box)
 
@@ -241,7 +238,7 @@ func _build_ui() -> void:
 	dir_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	dir_dialog.use_native_dialog = true
 	dir_dialog.title = "Elige la carpeta del juego (donde está Patrician3.exe)"
-	dir_dialog.dir_selected.connect(_game_dir_chosen)
+	dir_dialog.dir_selected.connect(choose_game_dir)
 	add_child(dir_dialog)
 
 
@@ -274,6 +271,14 @@ func _spin(lo: int, hi: int, prefix: String, v: int) -> SpinBox:
 
 func _log(s: String) -> void:
 	log_box.append_text(s + "\n")
+
+
+func _log_result(r: Dictionary) -> void:
+	for line in r.log:
+		var s: String = line
+		if s.begins_with("✗"):
+			s = "[color=#ff8a65]%s[/color]" % s
+		_log(s)
 
 
 # ---------------------------------------------------------------- state
@@ -340,54 +345,50 @@ func choose(sizes: Array) -> void:
 	_list_changed()
 
 
-func current_out_dir() -> String:
-	if install_check.button_pressed and game_dir != "":
-		return game_dir
-	return default_out_dir()
+func choose_game_dir(path: String) -> void:
+	if not FileAccess.file_exists(path.path_join("Patrician3.exe")):
+		_log("[color=#ff8a65]En «%s» no está Patrician3.exe. Elige la carpeta donde está instalado el juego.[/color]" % path)
+		return
+	game_dir = path
+	_log("Carpeta del juego: " + path)
+	if P3Patcher.is_installed(path):
+		_log("Esta carpeta ya tiene el mod instalado (hay copia de seguridad). Puedes reinstalar con otra lista o restaurar los originales.")
+	_refresh()
 
 
 func _refresh() -> void:
 	preview.set_entries(entries)
 	count_label.text = "El menú tendrá %d resoluciones: %s" % [entries.size(), ", ".join(P3Patcher.menu_labels(entries))]
 	if game_dir == "":
-		source_label.text = "Se usa el Patrician3.exe 1.13 de FX incluido aquí."
-		install_check.disabled = true
+		folder_label.text = "Todavía no has elegido la carpeta del juego (la que contiene Patrician3.exe)."
 	else:
-		source_label.text = "Se usa tu Patrician3.exe: " + game_dir
-		install_check.disabled = false
-	if install_check.button_pressed and game_dir != "":
-		dest_label.text = "Se instalará en la carpeta del juego; los originales quedan en «respaldo_resoluciones»."
-	else:
-		dest_label.text = "Se guardará en: " + current_out_dir()
+		folder_label.text = game_dir + ("   · mod instalado" if P3Patcher.is_installed(game_dir) else "")
 	var bad := P3Patcher.validate(entries)
-	make_btn.disabled = bad != ""
-	make_btn.text = bad if bad != "" else "Crear archivos del juego"
+	install_btn.disabled = bad != "" or game_dir == ""
+	install_btn.text = bad if bad != "" else ("Elige primero la carpeta del juego" if game_dir == "" else "Instalar en el juego")
+	restore_btn.disabled = game_dir == "" or not P3Patcher.is_installed(game_dir)
 
 
-func _game_dir_chosen(path: String) -> void:
-	if not FileAccess.file_exists(path.path_join("Patrician3.exe")):
-		_log("[color=#ff8a65]En esa carpeta no está Patrician3.exe.[/color]")
-		return
-	game_dir = path
-	_log("Carpeta del juego: " + path)
-	_refresh()
-
-
-func create_mod() -> Dictionary:
-	var src := game_dir if game_dir != "" else originals_dir()
-	var install := install_check.button_pressed and game_dir != ""
-	var out := current_out_dir()
-	var backup := game_dir.path_join("respaldo_resoluciones") if install else ""
-	_log("\n[b]Creando los archivos del juego…[/b]")
-	var r := P3Patcher.build_mod(src, out, entries, backup, originals_dir())
-	for line in r.log:
-		var s: String = line
-		if s.begins_with("✗"):
-			s = "[color=#ff8a65]%s[/color]" % s
-		_log(s)
+func install() -> Dictionary:
+	if game_dir == "":
+		return {"ok": false, "log": ["✗ Elige primero la carpeta del juego."]}
+	_log("\n[b]Instalando…[/b]")
+	var r := P3Patcher.install(game_dir, entries)
+	_log_result(r)
 	if r.ok:
-		var where := "Ya está instalado." if install else "Copia el contenido de %s dentro de la carpeta del juego (sustituye los archivos)." % out
-		_log("[color=#a5d6a7][b]Hecho.[/b] %s En Opciones, los botones − y + recorren toda la lista; la resolución se aplica al empezar o cargar una partida, o al momento si cambias dentro de la partida.[/color]" % where)
+		_log("[color=#a5d6a7][b]Hecho.[/b] En el juego, Opciones → Resolución de pantalla: los botones − y + recorren toda la lista. Se aplica al empezar o cargar una partida. La tecla M abre la carta de navegación.[/color]")
+		_log("[color=#ffcc80]%s[/color]" % WARNING)
+	_refresh()
+	return r
+
+
+func restore() -> Dictionary:
+	if game_dir == "":
+		return {"ok": false, "log": ["✗ Elige primero la carpeta del juego."]}
+	_log("\n[b]Restaurando los originales…[/b]")
+	var r := P3Patcher.restore(game_dir)
+	_log_result(r)
+	_refresh()
 	return r
 
 
@@ -408,44 +409,59 @@ func _process(_delta: float) -> void:
 			get_tree().quit()
 
 
+## A small stand-in game folder for the self-test, made from the local copies in
+## originales/ (kept out of the repository): the program plus loose scripts/images.
+func _make_test_game() -> String:
+	var src := ProjectSettings.globalize_path("res://originales")
+	var dst := ProjectSettings.globalize_path("res://salida/autoprueba_juego")
+	if P3Patcher.is_installed(dst):
+		P3Patcher.restore(dst)
+	if not FileAccess.file_exists(src.path_join("Patrician3.exe")):
+		return ""
+	var files := ["Patrician3.exe"]
+	for f in DirAccess.get_files_at(src.path_join("scripts")):
+		files.append("scripts/" + f)
+	for f in DirAccess.get_files_at(src.path_join("images")):
+		files.append("images/" + f)
+	for rel in files:
+		P3Patcher._write(dst.path_join(rel), P3Patcher._read(src.path_join(rel)))
+	return dst
+
+
 func _run_self_test() -> void:
 	var steps := []
-	# move: pick a different set of resolutions in the list, as a person would
-	var before := entries.size()
+	var tg := _make_test_game()
+	var original_exe := P3Patcher.sha256(P3Patcher._read(tg.path_join("Patrician3.exe"))) if tg != "" else ""
+	# move: choose the game folder and a set of resolutions, as a person would
+	choose_game_dir(tg)
 	choose([Vector2i(1280, 720), Vector2i(1366, 768), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(3440, 1440)])
 	var labels: Array = preview.labels()
-	steps.append({"step": "move", "passed": entries.size() == 7 and labels[6] == "3440 x 1440" and before != 7,
-		"detail": "marcó 6 resoluciones en la lista; el menú pasa de %d a %d entradas: %s" % [before, entries.size(), ", ".join(labels)]})
+	steps.append({"step": "move", "passed": tg != "" and game_dir == tg and entries.size() == 7 and labels[6] == "3440 x 1440" and not install_btn.disabled,
+		"detail": "eligió la carpeta del juego de prueba y 6 resoluciones; menú: %s" % ", ".join(labels)})
 
-	# act: write the game's files and read every change back from them
-	var out := ProjectSettings.globalize_path("res://salida/autoprueba")
-	var r := P3Patcher.build_mod(originals_dir(), out, entries)
-	for line in r.log:
-		_log(str(line))
-	var ok: bool = r.ok
-	var detail := "no se pudo crear: " + str(r.log)
-	if ok:
-		var v := P3Patcher.verify_exe(FileAccess.get_file_as_bytes(out.path_join("Patrician3.exe")), entries)
-		var accel := FileAccess.get_file_as_string(out.path_join("scripts/accelMap.ini"))
-		var game := FileAccess.get_file_as_string(out.path_join("scripts/screenGame.ini"))
-		var bar := P3Patcher.bmp_info(FileAccess.get_file_as_bytes(out.path_join("images/HauptscreenA1280.bmp")))
-		var pan := P3Patcher.bmp_info(FileAccess.get_file_as_bytes(out.path_join("images/HauptscreenE1280.bmp")))
-		var tex := FileAccess.get_file_as_string(out.path_join("scripts/textures.ini"))
-		var sm := FileAccess.get_file_as_string(out.path_join("scripts/scrollmaps.ini"))
-		var map := P3Patcher.bmp_info(FileAccess.get_file_as_bytes(out.path_join("images/Vollansichtskarte_3440x1440.bmp")))
-		ok = v.ok and v.count == 7 and v.hooks == 8 \
-			and P3Patcher.ini_value(accel, "SCREEN9", "Size") == "3440 1440" \
-			and P3Patcher.ini_value(accel, "ANIM9", "Frame0") == "30106 0 0 0 0 3440 1440 0" \
-			and P3Patcher.ini_value(tex, "TEX30106", "OffsetNSize0") == "0 0 3440 1440" \
-			and sm.contains("30101 30102 30103 30104 30105 30106") \
-			and map.get("w") == 3440 and map.get("h") == 1440 \
-			and P3Patcher.ini_value(game, "ANIM42", "Frame0") == "11 0 0 0 0 3156 42 0" \
-			and bar.get("w") == 3156 and pan.get("h") == 840
-		detail = "programa: %d entradas en el menú (%s), %d desvíos; barra %d px y panel %d px para la mayor; mapa a pantalla completa de 3440x1440 en su sección SCREEN9 con textura 30106 de %dx%d" % [v.count, ", ".join(v.labels), v.hooks, bar.get("w", 0), pan.get("h", 0), map.get("w", 0), map.get("h", 0)]
+	# act: install (mandatory backup), check the game files, then restore the originals
+	var ok := false
+	var detail := "sin carpeta de prueba (falta originales/)"
+	if tg != "":
+		var r := install()
+		var v := P3Patcher.verify_exe(P3Patcher._read(tg.path_join("Patrician3.exe")), entries)
+		var m := P3Patcher.read_manifest(tg)
+		var backup_exe := P3Patcher.sha256(P3Patcher._read(tg.path_join(P3Patcher.BACKUP_DIR).path_join("Patrician3.exe")))
+		var accel := FileAccess.get_file_as_string(tg.path_join("scripts/accelMap.ini"))
+		var map := P3Patcher.bmp_info(P3Patcher._read(tg.path_join("images/Vollansichtskarte_3440x1440.bmp")))
+		var installed: bool = r.ok and v.ok and v.count == 7 and m.get("Patrician3.exe") == "copiado" \
+			and m.get("images/Vollansichtskarte_3440x1440.bmp") == "nuevo" and backup_exe == original_exe \
+			and P3Patcher.ini_value(accel, "SCREEN9", "Size") == "3440 1440" and map.get("w") == 3440
+		var rr := restore()
+		var back := P3Patcher.sha256(P3Patcher._read(tg.path_join("Patrician3.exe")))
+		var restored: bool = rr.ok and back == original_exe and not FileAccess.file_exists(tg.path_join("images/Vollansichtskarte_3440x1440.bmp")) \
+			and not P3Patcher.is_installed(tg)
+		ok = installed and restored
+		detail = "instalado con copia de seguridad (%d archivos en la lista, exe original guardado: %s), %d entradas en el menú; restaurado: exe original %s, archivos añadidos borrados %s" % [m.size(), str(backup_exe == original_exe), v.count, str(back == original_exe), str(restored)]
 	steps.append({"step": "act", "passed": ok, "detail": detail})
 
-	var hud_ok: bool = preview.is_visible_in_tree() and preview.size.x > 100 and make_btn.is_visible_in_tree() and log_box.get_parsed_text().contains("Comprobado")
-	steps.append({"step": "hud", "passed": hud_ok, "detail": "vista del menú de Opciones con la lista, botón y registro con la comprobación"})
+	var hud_ok: bool = preview.is_visible_in_tree() and warning_label.is_visible_in_tree() and warning_label.text.contains("crashea") and install_btn.is_visible_in_tree() and restore_btn.is_visible_in_tree()
+	steps.append({"step": "hud", "passed": hud_ok, "detail": "vista del menú, aviso de resoluciones incompatibles, carpeta, lista, Instalar y Restaurar"})
 
 	DirAccess.make_dir_recursive_absolute(test_path.get_base_dir())
 	var f := FileAccess.open(test_path, FileAccess.WRITE)
@@ -453,7 +469,8 @@ func _run_self_test() -> void:
 		f.store_string(JSON.stringify({"version": 1, "steps": steps}, "  "))
 		f.close()
 	test_path = ""
-	# back to the default list for the picture
+	# back to a clean window for the picture
+	game_dir = ""
 	entries = P3Patcher.DEFAULT_ENTRIES.duplicate(true)
 	_fill_list()
 	if shot_path == "":

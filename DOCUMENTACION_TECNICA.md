@@ -680,3 +680,28 @@ La persona quería que M abriera la **carta de navegación** (la vista interacti
   - otra M vuelve a la ciudad;
   - una tercera M la abre de nuevo.
   - El `.exe` de la herramienta es idéntico byte a byte al probado.
+
+## 26. Herramienta para cualquier persona: carpeta del juego, copia de seguridad obligatoria y restauración
+
+El repositorio ya no lleva archivos del juego. La herramienta los lee de la instalación de cada persona:
+
+- **Archivo empaquetado `p2arch0_spa.cpr`** (`ASCARON_ARCHIVE V0.9`):
+  - Estructura: desde 0x20, bloques `{tamaño_bloque (0x1000), usado, número, tamaño_datos}` seguidos de entradas `{desplazamiento, tamaño, marca, nombre\0}` y de `tamaño_datos` bytes de datos. El siguiente bloque está en `bloque + tamaño_bloque + tamaño_datos`. Marca 1 = guardado tal cual.
+  - En la 1.13 FX, `p2arch0_spa.cpr` contiene `scripts\accelMap.ini`, `screenGame.ini`, `textures.ini`, `scrollmaps.ini`, `images\HauptscreenA1280.bmp`, `HauptscreenE1280.bmp`, `Vollansichtskarte.bmp` (2400x1800) y `Vollansichtskarte1280.bmp`. Este último mide 1280x1024; el «original» de 2400x1800 del repositorio de referencia era otro archivo. Los mapas por resolución se hacen ahora a partir de `Vollansichtskarte.bmp`.
+  - Implementación: `archive_index` / `archive_read` en `patcher.gd`.
+- **Orden para leer un original** (`GameFolder.original`):
+  1. el archivo empaquetado (las copias sueltas pueden ser de otro mod);
+  2. la copia guardada por una instalación anterior;
+  3. el archivo suelto, salvo que lo creara la herramienta.
+- **Programa original** (`original_exe`): la copia de seguridad si existe; si no, el `Patrician3.exe` de la carpeta.
+  - Si ese programa ya contiene el código de este mod (copiado a mano, sin copia de seguridad), `recover_original` lo deshace: vuelve a poner los bytes originales de las 33 regiones que cambia cualquier versión del mod (`UNPATCH_REGIONS`) y pone a cero la cola de `.rsrc`.
+  - El resultado debe coincidir exactamente con la huella SHA-256 de la 1.13; si no coincide, no se usa y la herramienta pide reinstalar el juego.
+- **Copia de seguridad obligatoria** (`install`): antes de escribir nada, cada archivo que se va a cambiar se copia a `respaldo_resoluciones/` y se relee para comprobar que la copia es idéntica. El resultado se apunta en `manifiesto.txt`: `copiado` si se guardó y `nuevo` si no existía.
+  - Si algo falla, se para **sin haber cambiado nada**.
+  - Una reinstalación no sustituye los originales ya guardados.
+  - Con un mod anterior copiado a mano: la copia guarda el programa original reconstruido, y los archivos sueltos de ese mod (incluidos sus mapas `Vollansichtskarte_*.bmp`) quedan como `nuevo`.
+- **Restaurar** (`restore`): devuelve los `copiado`, borra los `nuevo`, borra la copia y quita las carpetas que queden vacías.
+- **Probado:**
+  - En una copia de la instalación real con Wine, que ya tenía un mod copiado a mano: instalar reconstruye el exe original (huella 124ea87f…), el juego funciona a 2560x1080 con la tecla M, y restaurar deja el exe original sin carpetas `scripts/`, `images/` ni `respaldo_resoluciones/`.
+  - La autoprueba de la herramienta hace lo mismo sobre una carpeta de prueba con archivos sueltos.
+- **Aviso** en la ventana y en el README: elegir una resolución que el monitor o la tarjeta gráfica no admiten hace que el juego se cierre al empezar o cargar la partida.

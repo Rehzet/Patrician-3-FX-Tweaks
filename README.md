@@ -1,42 +1,92 @@
 This build contains the original game's own files, for the private use of the person who owns the game, on their own computer. It must not be shared or published.
 
-# Patrician III · Menú de resoluciones ampliado (mod)
+> **Nota sobre el repositorio:** el repositorio público **no incluye ningún archivo del juego** (las carpetas locales `originales/`, `mod/` y `pruebas/` están excluidas). La herramienta lee los archivos que necesita de **tu propia instalación** del juego.
 
-Mod para **Patrician III 1.13, versión de FX en español**. Amplía el **propio menú de Opciones del juego**: en vez de 3 resoluciones fijas, los botones − y + recorren una lista de hasta 16.
+# Patrician III · Menú de resoluciones ampliado
 
-Lista por defecto: 800 x 600, 1024 x 768, 1280 x 720, 1366 x 768, 1600 x 900, 1920 x 1080, 1920 x 1200, 2560 x 1080, 2560 x 1440.
+Mod para **Patrician III: Imperio de los Mares, versión 1.13 de FX Interactive (español)**. Cambia el **propio menú de Opciones del juego**: en lugar de 3 resoluciones fijas (800 x 600, 1024 x 768, 1280 x 1024), los botones − y + recorren una lista de hasta **16 resoluciones** que tú eliges, incluidas panorámicas y ultrapanorámicas.
 
-## Instalar (sin programas extra para jugar)
+Qué incluye:
+- **Menú de Opciones ampliado**, con hasta 16 resoluciones.
+- **Interfaz ajustada a cualquier tamaño:** barra superior, columna derecha y panel tallado.
+- **Mapa a pantalla completa** (F12) centrado y sin deformar, con marco negro en pantallas panorámicas.
+- **Carta de navegación** sin el mapa repetido en pantallas anchas.
+- **Tecla M** para abrir y cerrar la carta de navegación interactiva.
 
-1. Haz una copia de seguridad de `Patrician3.exe` de tu juego.
-2. Copia **el contenido** de `mod/Patrician3_menu_9_resoluciones/` dentro de la carpeta del juego (en tu caso `~/Games/patrician3/prefix/drive_c/Program Files (x86)/Patrician III - Imperio de los Mares`) y acepta sustituir. Se añaden las carpetas `scripts/` e `images/`: el juego las lee antes que su archivo empaquetado `p2arch0_spa.cpr`.
-3. En el juego, abre **Opciones** y elige la resolución con − / +. Se aplica al empezar o cargar una partida, o al momento si la cambias dentro de una partida.
+---
 
-Si la tarjeta gráfica o la pantalla no admite la resolución, el propio juego vuelve a 800 x 600.
+## ⚠ Aviso importante: resoluciones no compatibles
 
-## Probado en tu juego
+**Si en el juego eliges una resolución que tu pantalla o tu tarjeta gráfica no admiten, el juego se cierra de golpe (crashea)** al empezar o cargar la partida. Elige solo resoluciones que tu monitor pueda mostrar.
 
-Probado el 8-12-2026 en una copia de tu instalación con Wine (misma versión 1.13), en una pantalla virtual:
-- El menú de Opciones muestra las 9 resoluciones, y los botones − y + se apagan en los extremos.
-- Partidas a 1600 x 900, 2560 x 1440 y 1280 x 720, también cambiando dentro de la partida: la barra superior, la columna derecha y el panel tallado se colocan solos en su sitio.
-- El ejecutable que genera la herramienta es idéntico byte a byte al probado.
+Si te pasa:
+1. Abre el juego otra vez; el menú principal siempre se muestra a 800 x 600.
+2. Entra en **Opciones** y elige una resolución compatible antes de cargar la partida.
 
-Las capturas están en `pruebas/`.
+---
 
-**Mapa a pantalla completa:** cada resolución tiene su propio mapa, sin deformar, centrado y con marco negro; las ciudades se desplazan con él. Probado a 2560 x 1080 (`pruebas/mapa_centrado_2560x1080.png`).
+## Requisitos
 
-**Tecla M:** abre la carta de navegación interactiva (la misma que al hacer clic en el minimapa en modo mar); otra M vuelve a la ciudad. F12 sigue abriendo el mapa a pantalla completa, y M también lo cierra.
+- **Patrician III 1.13 de FX en español** instalado, en Windows o en Linux con Wine. Otras versiones (por ejemplo la de GOG o versiones sin parchear) **no son compatibles**: la herramienta lo detecta y no toca nada.
+- **[Godot 4](https://godotengine.org/download)** (probado con la versión 4.7; se recomienda esa o una posterior) para abrir la herramienta. Es gratuito y no hace falta instalarlo: basta con descargarlo y abrirlo.
 
-**Carta de navegación** (la vista con nombres de ciudades): en pantallas más anchas o altas que el mapa (2400 x 1800 de vista), lo que sobra sale negro en vez de repetir el mapa, y el desplazamiento se detiene en el borde del mapa (`pruebas/carta_navegacion_limite_2560x1080.png`). La carta queda a la izquierda, no centrada.
+## Cómo usarlo
 
-**Sin probar todavía:** las resoluciones de más de 2560 x 1440 (3440 x 1440, 3840 x 2160), porque la pantalla virtual de pruebas no puede con texturas tan grandes. Con listas muy largas el juego carga muchos mapas grandes a la vez; si notas problemas de memoria, usa una lista más corta.
+1. **Descarga** este repositorio (botón *Code → Download ZIP*) y descomprímelo.
+2. **Abre Godot**, pulsa *Importar*, elige el archivo `project.godot` de esta carpeta y pulsa *Importar y editar*. Después pulsa ▶ (*Ejecutar proyecto*, o F5).
+3. En la ventana de la herramienta:
+   1. **Elige la carpeta del juego**, la que contiene `Patrician3.exe`. Es obligatorio. Si la herramienta encuentra el juego en un sitio habitual, te ofrece un botón para usar esa carpeta.
+      - En Windows suele ser `C:\Program Files (x86)\Patrician III - Imperio de los Mares`.
+      - Con Wine, algo como `~/.wine/drive_c/Program Files (x86)/Patrician III - Imperio de los Mares`.
+   2. **Marca las resoluciones** que quieres en el menú del juego. También puedes añadir una a mano (ancho y alto). 800 x 600 siempre se queda la primera.
+   3. Pulsa **Instalar en el juego**.
+4. **Abre el juego**, ve a **Opciones → Resolución de pantalla** y elige con − / +. La resolución se aplica al empezar o cargar una partida, o al momento si la cambias dentro de una partida.
 
-Para regenerar una lista concreta desde la línea de órdenes: `godot --headless --path app --make-mod <carpeta> --resoluciones 1280x720,1920x1080,3440x1440`.
+### Copia de seguridad (obligatoria)
 
-## Otra lista de resoluciones
+Antes de cambiar nada, la herramienta guarda una copia de los archivos originales en la carpeta **`respaldo_resoluciones`**, dentro de la carpeta del juego. Si no puede hacer la copia (por ejemplo, por falta de permisos), **no instala nada**.
 
-La ventana de este proyecto (abrir con Godot) deja marcar otras resoluciones (o añadir las tuyas, hasta 3840 x 2160) y vuelve a escribir los archivos. También puede instalarlos directamente en la carpeta del juego, guardando los originales en `respaldo_resoluciones/`. La herramienta encuentra tu juego sola. Desde la línea de órdenes, `godot --headless --path app --make-mod <carpeta>` escribe la lista por defecto.
+- En esa carpeta, `manifiesto.txt` lista cada archivo que cambió el mod:
+  - `copiado`: el original está guardado en la copia.
+  - `nuevo`: el archivo no existía antes y se borra al restaurar.
+- Si vuelves a instalar con otra lista, la copia conserva siempre los originales de la primera vez.
 
-## Cómo funciona
+### Deshacer
 
-Documentación técnica completa, paso a paso y byte a byte: **`DOCUMENTACION_TECNICA.md`**. Incluye cómo funciona el menú original, qué funciones se sustituyen, el código nuevo explicado, todos los bytes cambiados, cómo se probó, cómo reproducirlo a mano y cómo deshacerlo. Resumen de valores en `MECHANICS.md`. El código fuente nuevo está en `asm/`.
+Elige la carpeta del juego en la herramienta y pulsa **Restaurar originales**. Se devuelven los archivos guardados, se borran los añadidos y el juego queda como antes del mod.
+
+### Si ya habías copiado una versión anterior del mod a mano
+
+La herramienta lo detecta y reconstruye el `Patrician3.exe` original, comprobando su huella. Guarda ese original en la copia de seguridad, de modo que **Restaurar originales** también deja el juego limpio.
+
+### Windows: permisos
+
+Si el juego está en `C:\Program Files (x86)`, puede que tengas que ejecutar Godot como administrador para que la herramienta pueda escribir en esa carpeta.
+
+### Línea de órdenes (opcional)
+
+```
+godot --headless --path <carpeta de este proyecto> --instalar "<carpeta del juego>" --resoluciones 1280x720,1920x1080,2560x1440
+godot --headless --path <carpeta de este proyecto> --restaurar "<carpeta del juego>"
+```
+
+## Qué cambia en el juego
+
+- **`Patrician3.exe`**: código nuevo para el menú ampliado, el ajuste de la interfaz, el mapa y la tecla M, guardado en un hueco vacío del propio programa.
+- **Archivos sueltos `scripts/` e `images/`** junto al programa: el juego los lee antes que los de su archivo empaquetado `p2arch0_spa.cpr`. La herramienta los genera a partir de los originales de ese archivo.
+- **`activar_resoluciones.reg`**: por si alguna profundidad de color aparece desactivada en el menú. Doble clic en Windows; con Wine, `wine regedit activar_resoluciones.reg`.
+
+Todos los detalles técnicos (funciones del juego, direcciones, bytes cambiados y cómo se probó) están en **[`DOCUMENTACION_TECNICA.md`](DOCUMENTACION_TECNICA.md)**. El resumen de valores está en `MECHANICS.md` y el código ensamblador en `asm/`.
+
+## Límites conocidos
+
+- La carta de navegación se queda a la izquierda en pantallas más anchas que el mapa (el resto sale en negro).
+- El mapa original es 4:3: en pantallas panorámicas sale centrado con marco negro.
+- Las resoluciones por encima de 2560 x 1440 se han probado menos.
+- Con listas muy largas y resoluciones muy grandes, el juego carga muchos mapas grandes al empezar.
+
+## Créditos
+
+- Juego: Patrician III © Ascaron / FX Interactive. Este proyecto no incluye ni distribuye archivos del juego.
+- Punto de partida: [Patrician3FX-Resoluciones](https://github.com/Rehzet/Patrician3FX-Resoluciones).
+- Más información sobre el juego (versión de GOG): [p3modding.github.io](https://p3modding.github.io).

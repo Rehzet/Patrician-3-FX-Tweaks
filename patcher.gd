@@ -618,7 +618,7 @@ static func image_rules(entries: Array) -> Array:
 	# one full-screen map per resolution: the original map, uniformly scaled and centred on black
 	for i in range(1, entries.size()):
 		var e: Dictionary = entries[i]
-		out.append({"src": "Vollansichtskarte1280.bmp", "file": map_image_name(e.w, e.h), "w": e.w, "h": e.h, "mode": "canvas", "what": "mapa a pantalla completa, centrado con marco negro"})
+		out.append({"src": "Vollansichtskarte.bmp", "file": map_image_name(e.w, e.h), "w": e.w, "h": e.h, "mode": "canvas", "what": "mapa a pantalla completa, centrado con marco negro"})
 	return out
 
 
@@ -642,7 +642,80 @@ static func registry_file() -> PackedByteArray:
 	return "\r\n".join(lines).to_utf8_buffer()
 
 
-# ---------------------------------------------------------------- whole mod
+# ---------------------------------------------------------------- undoing an earlier copy
+
+## Every byte any version of this mod's program changes, with its original value
+## (file offset, original bytes), plus the zero tail of .rsrc. Used to rebuild the
+## untouched 1.13 program from one that already has the mod but no backup (copied by
+## hand); the result must match SHA_113_FX exactly or it is not used.
+const UNPATCH_REGIONS := [
+	[0x298, "4068"],
+	[0x2b4, "40000040"],
+	[0x28210, "83ec08db41"],
+	[0x2838b, "74"],
+	[0x284e6, "dd5c2434dd442434"],
+	[0x28500, "dd5c2438dd442438"],
+	[0x28a43, "a02b276e"],
+	[0x28db2, "d8d466"],
+	[0x28de6, "d8d466"],
+	[0x28e26, "d8d466"],
+	[0x28e5b, "d8d466"],
+	[0x29540, "8b44240453"],
+	[0x295f0, "8b44240453"],
+	[0x296d0, "8b44240485"],
+	[0x29760, "83ec188b41"],
+	[0x29880, "8b410456be"],
+	[0x298d0, "8b410456be"],
+	[0x4a76d, "8a411f84c07512c744244c20030000c744245058020000eb2a3c017512c744244c00040000c744245000030000eb143c027510c744244c00050000c744245000040000"],
+	[0x4b0ea, "a02b276e"],
+	[0x506b1, "00040000"],
+	[0x506c0, "0f85ff0100008b86900a0000"],
+	[0x50757, "6a02518bcc"],
+	[0x50bd6, "00040000"],
+	[0x50be1, "7545"],
+	[0x50ddc, "00040000"],
+	[0x53d57, "f37512c744241820030000c744241c58020000eb2c83fe017512c744241800040000c744241c00030000eb1583fe027510c744241800050000c744241c00040000"],
+	[0x5997b, "8a411f487427487412c744243c20030000c744244058020000eb22c744243c00050000c744244000040000eb10c744243c00040000c744244000030000"],
+	[0x717ac, "8b7e308b562c"],
+	[0x751f9, "83b3f9ff"],
+	[0x760e8, "94a4f9ff"],
+	[0x85a7c, "78026a"],
+	[0x869e7, "85c07512c744244820030000c744244c58020000eb2b83f8017512c744244800040000c744244c00030000eb143bc37510c744244800050000c744244c00040000"],
+	[0x8a9fc, "c37512c744242420030000c744242858020000eb2c83f8017512c744242400040000c744242800030000eb1583f8027510c744242400050000c744242800040000"],
+]
+const RSRC_TAIL := [0x2d3840, 0x2d4000]
+
+
+static func has_mod_code(d: PackedByteArray) -> bool:
+	var o := foff(CAVE_VA)
+	return d.size() > o + 8 and d.slice(o, o + 8) == CAVE_HEX.substr(0, 16).hex_decode()
+
+
+static func recover_original(d: PackedByteArray) -> PackedByteArray:
+	if not has_mod_code(d) or d.size() < RSRC_TAIL[1]:
+		return PackedByteArray()
+	var out := d.duplicate()
+	for reg in UNPATCH_REGIONS:
+		var b: PackedByteArray = String(reg[1]).hex_decode()
+		for i in b.size():
+			out[int(reg[0]) + i] = b[i]
+	for i in range(RSRC_TAIL[0], RSRC_TAIL[1]):
+		out[i] = 0
+	return out if sha256(out) == SHA_113_FX else PackedByteArray()
+
+
+# ---------------------------------------------------------------- game files
+
+const BACKUP_DIR := "respaldo_resoluciones"
+const MANIFEST := "manifiesto.txt"
+const ARCHIVES := ["p2arch0_spa.cpr", "p2arch1_spa.cpr", "p2arch0.cpr", "p2arch1.cpr"]
+
+## Files the mod changes or adds, relative to the game folder (besides the program
+## and the per-resolution maps).
+const DATA_FILES := ["scripts/accelMap.ini", "scripts/screenGame.ini", "scripts/textures.ini",
+	"scripts/scrollmaps.ini", "images/HauptscreenA1280.bmp", "images/HauptscreenE1280.bmp",
+	"images/Vollansichtskarte1280.bmp", "images/Vollansichtskarte.bmp"]
+
 
 static func _read(path: String) -> PackedByteArray:
 	if not FileAccess.file_exists(path):
@@ -657,29 +730,165 @@ static func _write(path: String, data: PackedByteArray) -> bool:
 		return false
 	f.store_buffer(data)
 	f.close()
-	return true
+	return FileAccess.file_exists(path)
 
 
-## src_dir has Patrician3.exe (and maybe scripts/ and images/). The mod is written
-## to out_dir with the game's own layout. With backup_dir, files about to be
-## replaced are copied there first. fallback_dir supplies scripts/ and images/ when
-## the game keeps them packed in p2arch0_spa.cpr.
-static func build_mod(src_dir: String, out_dir: String, entries: Array, backup_dir: String = "", fallback_dir: String = "") -> Dictionary:
+static func _delete(path: String) -> void:
+	if FileAccess.file_exists(path) or DirAccess.dir_exists_absolute(path):
+		DirAccess.remove_absolute(path)
+
+
+## The game's packed archive (ASCARON_ARCHIVE V0.9): from 0x20, blocks of
+## {block_size (0x1000), used, count, data_size} + entries {offset, size, flag,
+## name\0}, followed by data_size bytes of file data; the next block comes after.
+## flag 1 = stored as is. Returns {"scripts\\accelmap.ini": [offset, size, flag]}.
+static func archive_index(path: String) -> Dictionary:
+	var idx := {}
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return idx
+	if f.get_buffer(15).get_string_from_ascii() != "ASCARON_ARCHIVE":
+		return idx
+	var length := f.get_length()
+	var h := 0x20
+	var guard := 0
+	while h + 16 <= length and guard < 10000:
+		guard += 1
+		f.seek(h)
+		var block := f.get_32()
+		var _used := f.get_32()
+		var count := f.get_32()
+		var data_size := f.get_32()
+		if block < 16 or count == 0:
+			break
+		var dir := f.get_buffer(block - 16)
+		var p := 0
+		for k in count:
+			if p + 13 > dir.size():
+				break
+			var e := p + 12
+			while e < dir.size() and dir[e] != 0:
+				e += 1
+			idx[dir.slice(p + 12, e).get_string_from_ascii().to_lower()] = [dir.decode_u32(p), dir.decode_u32(p + 4), dir.decode_u32(p + 8)]
+			p = e + 1
+		h += block + data_size
+	return idx
+
+
+static func archive_read(path: String, entry: Array) -> PackedByteArray:
+	if int(entry[2]) != 1:
+		return PackedByteArray()  # stored some other way: not read
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return PackedByteArray()
+	f.seek(int(entry[0]))
+	return f.get_buffer(int(entry[1]))
+
+
+static func read_manifest(game_dir: String) -> Dictionary:
+	var m := {}
+	var bdir := game_dir.path_join(BACKUP_DIR)
+	if FileAccess.file_exists(bdir.path_join(MANIFEST)):
+		for line in FileAccess.get_file_as_string(bdir.path_join(MANIFEST)).split("\n", false):
+			var parts := line.strip_edges().split("\t")
+			if parts.size() == 2 and not line.begins_with("#"):
+				m[parts[1]] = parts[0]
+	elif FileAccess.file_exists(bdir.path_join("Patrician3.exe")):
+		# a backup from an earlier version of this tool (no list): what it holds is original
+		m["Patrician3.exe"] = "copiado"
+		for rel in DATA_FILES:
+			if FileAccess.file_exists(bdir.path_join(rel)):
+				m[rel] = "copiado"
+	return m
+
+
+static func write_manifest(game_dir: String, m: Dictionary) -> bool:
+	var lines := ["# Archivos que cambió el mod de resoluciones de Patrician III.",
+		"# copiado = el original está guardado aquí; nuevo = no existía y se borra al restaurar."]
+	var keys := m.keys()
+	keys.sort()
+	for k in keys:
+		lines.append("%s\t%s" % [m[k], k])
+	return _write(game_dir.path_join(BACKUP_DIR).path_join(MANIFEST), ("\n".join(lines) + "\n").to_utf8_buffer())
+
+
+static func is_installed(game_dir: String) -> bool:
+	return not read_manifest(game_dir).is_empty()
+
+
+## What a game folder holds: its archives and what an earlier install changed.
+class GameFolder:
+	var dir := ""
+	var archives := []          # [[path, index], ...]
+	var manifest := {}          # rel -> "copiado" | "nuevo"
+	var recovered := false      # the program already had the mod (copied by hand) and was rebuilt
+
+	func _init(game_dir: String) -> void:
+		dir = game_dir
+		for a in P3Patcher.ARCHIVES:
+			var p := dir.path_join(a)
+			if FileAccess.file_exists(p):
+				var idx := P3Patcher.archive_index(p)
+				if not idx.is_empty():
+					archives.append([p, idx])
+		manifest = P3Patcher.read_manifest(dir)
+
+	func backup_path(rel: String) -> String:
+		return dir.path_join(P3Patcher.BACKUP_DIR).path_join(rel)
+
+	## The untouched original of a game file: the archive first (loose copies may be
+	## another mod), then the copy saved by an earlier install, then the loose file
+	## unless this tool created it.
+	func original(rel: String) -> PackedByteArray:
+		var key := rel.replace("/", "\\").to_lower()
+		for a in archives:
+			if a[1].has(key):
+				var d := P3Patcher.archive_read(a[0], a[1][key])
+				if not d.is_empty():
+					return d
+		if manifest.get(rel, "") == "copiado":
+			var b := P3Patcher._read(backup_path(rel))
+			if not b.is_empty():
+				return b
+		if manifest.get(rel, "") != "nuevo":
+			return P3Patcher._read(dir.path_join(rel))
+		return PackedByteArray()
+
+	func original_exe() -> PackedByteArray:
+		if manifest.get("Patrician3.exe", "") == "copiado":
+			var b := P3Patcher._read(backup_path("Patrician3.exe"))
+			if not b.is_empty():
+				return b
+		var cur := P3Patcher._read(dir.path_join("Patrician3.exe"))
+		if P3Patcher.has_mod_code(cur):
+			var orig := P3Patcher.recover_original(cur)
+			recovered = not orig.is_empty()
+			return orig
+		return cur
+
+
+# ---------------------------------------------------------------- install / restore
+
+## Builds every file of the mod from the game's own originals. Returns {ok, log, outputs}.
+static func build_outputs(g: GameFolder, entries: Array) -> Dictionary:
 	var log := []
-	var r := {"ok": false, "log": log, "files": []}
+	var r := {"ok": false, "log": log, "outputs": {}}
 	var bad := validate(entries)
 	if bad != "":
 		log.append("✗ " + bad)
 		return r
-	var exe_path := src_dir.path_join("Patrician3.exe")
-	# an install already modded by this tool: start again from its backup
-	if backup_dir != "" and FileAccess.file_exists(backup_dir.path_join("Patrician3.exe")):
-		exe_path = backup_dir.path_join("Patrician3.exe")
-		log.append("✓ Parto del Patrician3.exe original guardado en la copia de seguridad.")
-	var exe := _read(exe_path)
-	if exe.is_empty():
-		log.append("✗ No encuentro Patrician3.exe en " + src_dir)
+	var exe := g.original_exe()
+	if exe.is_empty() and FileAccess.file_exists(g.dir.path_join("Patrician3.exe")):
+		log.append("✗ Este Patrician3.exe ya está modificado por otra versión de un mod y no tiene copia de seguridad. Pon otra vez el original (vuelve a instalar el juego y el parche 1.13) y prueba de nuevo.")
 		return r
+	if exe.is_empty():
+		log.append("✗ No encuentro Patrician3.exe en " + g.dir)
+		return r
+	if g.recovered:
+		if g.archives.is_empty():
+			log.append("✗ El juego ya tiene una versión anterior de este mod copiada a mano y no encuentro p2arch0_spa.cpr para leer los originales.")
+			return r
+		log.append("✓ Este juego ya tenía una versión anterior del mod copiada a mano: he reconstruido el Patrician3.exe original (huella comprobada).")
 	if sha256(exe) == SHA_113_FX:
 		log.append("✓ Patrician3.exe es la versión 1.13 de FX (huella reconocida).")
 	else:
@@ -690,67 +899,129 @@ static func build_mod(src_dir: String, out_dir: String, entries: Array, backup_d
 		return r
 	for c in p.changes:
 		log.append("  · " + str(c.what))
-
 	var outputs := {"Patrician3.exe": p.data}
-	var data_dir := src_dir
-	if fallback_dir != "":
-		# the installed game keeps these packed in p2arch0_spa.cpr (and loose copies may be
-		# an older version of this mod), so start from the bundled 1.13 originals
-		data_dir = fallback_dir
-		log.append("✓ scripts/ e images/ salen de las copias originales 1.13 incluidas.")
+	var srcs := {}
+	for rel in DATA_FILES:
+		srcs[rel] = g.original(rel)
+		if srcs[rel].is_empty():
+			log.append("✗ No encuentro %s en el juego (ni suelto ni dentro de p2arch0_spa.cpr)." % rel)
+			return r
+	log.append("✓ Archivos originales leídos del juego" + (" (de p2arch0_spa.cpr)." if not g.archives.is_empty() else "."))
 	var rules := ini_rules(entries)
 	for name in rules:
-		var src := _read(data_dir.path_join("scripts").path_join(name))
-		if src.is_empty():
-			log.append("✗ Falta scripts/" + name)
-			return r
-		var e := edit_ini(src, rules[name])
+		var e := edit_ini(srcs["scripts/" + name], rules[name])
 		if not e.missing.is_empty():
 			log.append("✗ En %s no encontré: %s" % [name, ", ".join(e.missing)])
 			return r
 		log.append("✓ scripts/%s: %d líneas ajustadas" % [name, e.changed])
 		outputs["scripts/" + name] = e.data
-	# full-screen map: a section and a texture per resolution
 	outputs["scripts/accelMap.ini"] = append_ini(outputs["scripts/accelMap.ini"], map_accel_block(entries))
 	outputs["scripts/textures.ini"] = append_ini(outputs["scripts/textures.ini"], map_texture_block(entries))
-	var sm := edit_scrollmaps(_read(data_dir.path_join("scripts/scrollmaps.ini")), entries)
+	var sm := edit_scrollmaps(srcs["scripts/scrollmaps.ini"], entries)
 	if not sm.ok:
 		log.append("✗ No pude añadir los mapas a scripts/scrollmaps.ini")
 		return r
 	outputs["scripts/scrollmaps.ini"] = sm.data
-	log.append("✓ Mapa a pantalla completa: %d secciones en accelMap.ini, %d texturas en textures.ini y scrollmaps.ini" % [entries.size() - 1, entries.size() - 1])
+	log.append("✓ Mapa a pantalla completa: %d secciones y texturas nuevas" % (entries.size() - 1))
 	for ir in image_rules(entries):
-		var srcbmp := _read(data_dir.path_join("images").path_join(ir.src))
+		var srcbmp: PackedByteArray = srcs["images/" + ir.src]
 		var out := srcbmp if ir.mode == "copy" else (map_canvas(srcbmp, ir.w, ir.h) if ir.mode == "canvas" else (chart_pad(srcbmp, ir.w, ir.h) if ir.mode == "pad" else resize_bmp8(srcbmp, ir.w, ir.h, ir.mode)))
 		if out.is_empty():
-			log.append("✗ No pude leer images/" + ir.src)
+			log.append("✗ No pude preparar images/" + ir.file)
 			return r
-		var bi := bmp_info(out)
-		log.append("✓ images/%s (%s): %dx%d" % [ir.file, ir.what, bi.get("w", 0), absi(int(bi.get("h", 0)))])
 		outputs["images/" + ir.file] = out
+	log.append("✓ %d imágenes preparadas (barra, panel, carta de navegación y un mapa por resolución)" % image_rules(entries).size())
 	outputs["activar_resoluciones.reg"] = registry_file()
-	log.append("✓ activar_resoluciones.reg (por si alguna profundidad de color sale desactivada)")
-
-	if backup_dir != "":
-		for rel in outputs:
-			var orig := src_dir.path_join(rel)
-			var bpath := backup_dir.path_join(rel)
-			if FileAccess.file_exists(orig) and not FileAccess.file_exists(bpath):
-				if not _write(bpath, _read(orig)):
-					log.append("✗ No pude guardar la copia de seguridad de " + rel)
-					return r
-		log.append("✓ Copia de seguridad de los originales en " + backup_dir)
-
-	for rel in outputs:
-		var dest := out_dir.path_join(rel)
-		if not _write(dest, outputs[rel]):
-			log.append("✗ No pude escribir " + dest)
-			return r
-		r.files.append(dest)
-	var v := verify_exe(_read(out_dir.path_join("Patrician3.exe")), entries)
-	if not v.ok:
-		log.append("✗ La comprobación final del programa falló: %s" % str(v))
-		return r
-	log.append("✓ Comprobado: el menú del juego tendrá %d resoluciones (%s)." % [v.count, ", ".join(v.labels)])
+	r.outputs = outputs
 	r.ok = true
 	return r
+
+
+## Installs the mod into the game folder. Backing up every file it replaces is
+## mandatory: if the backup can't be made, nothing is written.
+static func install(game_dir: String, entries: Array) -> Dictionary:
+	var g := GameFolder.new(game_dir)
+	var b := build_outputs(g, entries)
+	var log: Array = b.log
+	var r := {"ok": false, "log": log}
+	if not b.ok:
+		return r
+	var outputs: Dictionary = b.outputs
+	# 1) backup: files not saved yet (a reinstall keeps the first originals)
+	var m: Dictionary = g.manifest.duplicate()
+	var saved := 0
+	for rel in outputs:
+		if m.has(rel):
+			continue
+		var cur := game_dir.path_join(rel)
+		# an earlier copy of the mod put in by hand: its loose files count as added by
+		# the mod (the originals are in the game's archive), and the backup holds the
+		# rebuilt original program
+		if g.recovered and rel != "Patrician3.exe":
+			m[rel] = "nuevo"
+			continue
+		if FileAccess.file_exists(cur):
+			var data := g.original_exe() if (g.recovered and rel == "Patrician3.exe") else _read(cur)
+			if not _write(g.backup_path(rel), data) or _read(g.backup_path(rel)) != data:
+				log.append("✗ No pude hacer la copia de seguridad de %s. No he cambiado nada." % rel)
+				return r
+			m[rel] = "copiado"
+			saved += 1
+		else:
+			m[rel] = "nuevo"
+	if g.recovered and DirAccess.dir_exists_absolute(game_dir.path_join("images")):
+		# maps left by the hand-copied version for resolutions not in this list
+		for f in DirAccess.get_files_at(game_dir.path_join("images")):
+			if f.begins_with("Vollansichtskarte_") and f.ends_with(".bmp") and not m.has("images/" + f):
+				m["images/" + f] = "nuevo"
+	if not write_manifest(game_dir, m):
+		log.append("✗ No pude escribir la copia de seguridad en %s. No he cambiado nada." % game_dir.path_join(BACKUP_DIR))
+		return r
+	log.append("✓ Copia de seguridad de los originales en «%s» (%d archivos guardados ahora)." % [BACKUP_DIR, saved])
+	# 2) the mod
+	for rel in outputs:
+		if not _write(game_dir.path_join(rel), outputs[rel]):
+			log.append("✗ No pude escribir %s. Usa «Restaurar originales» para deshacer." % rel)
+			return r
+	var v := verify_exe(_read(game_dir.path_join("Patrician3.exe")), entries)
+	if not v.ok:
+		log.append("✗ La comprobación final del programa falló. Usa «Restaurar originales».")
+		return r
+	log.append("✓ Instalado: el menú del juego tendrá %d resoluciones (%s)." % [v.count, ", ".join(v.labels)])
+	r.ok = true
+	return r
+
+
+## Puts back every original saved by install() and takes away the files it added.
+static func restore(game_dir: String) -> Dictionary:
+	var log := []
+	var r := {"ok": false, "log": log}
+	var m := read_manifest(game_dir)
+	if m.is_empty():
+		log.append("✗ No hay ninguna copia de seguridad del mod en esta carpeta.")
+		return r
+	var bdir := game_dir.path_join(BACKUP_DIR)
+	for rel in m:
+		if m[rel] == "copiado":
+			var data := _read(bdir.path_join(rel))
+			if data.is_empty() or not _write(game_dir.path_join(rel), data):
+				log.append("✗ No pude devolver %s. La copia sigue en %s." % [rel, bdir])
+				return r
+	for rel in m:
+		if m[rel] == "nuevo":
+			_delete(game_dir.path_join(rel))
+		else:
+			_delete(bdir.path_join(rel))
+	_delete(bdir.path_join(MANIFEST))
+	for sub in ["scripts", "images"]:
+		for base in [bdir, game_dir]:
+			var d: String = base.path_join(sub)
+			if DirAccess.dir_exists_absolute(d) and DirAccess.get_files_at(d).is_empty() and DirAccess.get_directories_at(d).is_empty():
+				_delete(d)
+	if DirAccess.dir_exists_absolute(bdir) and DirAccess.get_files_at(bdir).is_empty() and DirAccess.get_directories_at(bdir).is_empty():
+		_delete(bdir)
+	log.append("✓ Restaurado: el juego vuelve a estar como antes del mod (%d archivos)." % m.size())
+	r.ok = true
+	return r
+
+

@@ -1,0 +1,78 @@
+# Changelog
+
+Todos los cambios importantes de este proyecto se anotan en este archivo.
+
+El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-10
+
+### Added
+- **El menú principal y sus pantallas** (Un jugador, Cargar partida, Opciones, la configuración de la partida y las Opciones dentro de la partida) **usan la resolución elegida.** Antes se cambiaba siempre a 800 x 600.
+  - El menú, que el juego dibuja a 800 x 600, se amplía sin deformarse, centrado y con bandas negras.
+  - El ratón se traduce al menú ampliado.
+  - Código nuevo en `asm/menu.S` (apartado 27 de `DOCUMENTACION_TECNICA.md`).
+  - La sección `.rsrc` del programa crece 4 KB para alojarlo.
+- **Aviso** en la herramienta y en el README: una resolución que el monitor o la tarjeta gráfica no admiten hace que el juego se cierre al empezar o cargar la partida.
+- `CHANGELOG.md`.
+
+## [0.6.0] - 2026-12-10
+
+### Added
+- La herramienta pide **elegir la carpeta del juego** (obligatorio) y lee los archivos originales de esa instalación, incluidos los que van dentro de `p2arch0_spa.cpr`.
+- **Copia de seguridad obligatoria** en `respaldo_resoluciones/` con un `manifiesto.txt`. Si no se puede hacer la copia, no se instala nada.
+- Botón **Restaurar originales**, y las órdenes `--instalar` y `--restaurar` para la línea de órdenes.
+- Si el mod ya estaba copiado a mano, la herramienta **reconstruye el `Patrician3.exe` original** y comprueba su huella.
+- README con instrucciones de uso para cualquier persona.
+
+### Changed
+- Los mapas a pantalla completa se hacen a partir de `Vollansichtskarte.bmp` (2400 x 1800) leído del juego.
+
+### Removed
+- Los archivos del juego ya no forman parte del repositorio (`originales/`, `mod/` y `pruebas/` son solo locales).
+
+## [0.5.1] - 2026-12-09
+
+### Fixed
+- La tecla M abre la **carta de navegación interactiva**, la misma que al hacer clic en el minimapa en modo mar, en lugar de la imagen del mapa completo. Otra M vuelve a la ciudad.
+
+## [0.5.0] - 2026-12-09
+
+### Added
+- Tecla **M** para abrir y cerrar el mapa, igual que F12.
+
+## [0.4.0] - 2026-12-09
+
+### Fixed
+- **Ultrapanorámico:** el mapa a pantalla completa ya no se estira. Sale centrado, con el tamaño de la imagen original y un marco negro, y ciudades, barcos y marcas se colocan en consecuencia.
+- La carta de navegación ya no repite el mapa en pantallas anchas: el resto se ve en negro y el desplazamiento se detiene en el borde del mapa.
+
+## [0.3.0] - 2026-12-08
+
+### Fixed
+- **Mapa a pantalla completa** en cualquier resolución: cada resolución tiene su propia sección en `accelMap.ini` y su propia textura, así que el mapa ocupa toda la pantalla y las ciudades responden en toda ella.
+
+## [0.2.0] - 2026-12-08
+
+### Added
+- **Menú de Opciones ampliado** de 3 a un máximo de **16 resoluciones**, con los botones − / + recorriendo la lista.
+- La barra superior, la columna derecha y el panel tallado se ajustan solos a cualquier tamaño.
+- Documentación técnica completa (`DOCUMENTACION_TECNICA.md`).
+- Repositorio git.
+
+## [0.1.0] - 2026-12-08
+
+### Added
+- Primera versión, a partir del método del repositorio Patrician3FX-Resoluciones: **dos resoluciones nuevas** (2560 x 1440 y 1920 x 1080) en lugar de 1024 x 768 y 1280 x 1024, con su texto en el propio menú de Opciones del juego.
+- Herramienta en Godot para elegir las resoluciones y generar los archivos del juego.
+
+[Unreleased]: https://github.com/Rehzet/Patrician3FX-Resoluciones/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/Rehzet/Patrician3FX-Resoluciones/compare/v0.6.0...v1.0.0
+[0.6.0]: https://github.com/Rehzet/Patrician3FX-Resoluciones/compare/v0.5.1...v0.6.0
+[0.5.1]: https://github.com/Rehzet/Patrician3FX-Resoluciones/compare/v0.5.0...v0.5.1
+[0.5.0]: https://github.com/Rehzet/Patrician3FX-Resoluciones/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/Rehzet/Patrician3FX-Resoluciones/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/Rehzet/Patrician3FX-Resoluciones/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/Rehzet/Patrician3FX-Resoluciones/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/Rehzet/Patrician3FX-Resoluciones/releases/tag/v0.1.0

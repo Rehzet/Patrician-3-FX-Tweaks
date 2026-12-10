@@ -705,3 +705,47 @@ El repositorio ya no lleva archivos del juego. La herramienta los lee de la inst
   - En una copia de la instalación real con Wine, que ya tenía un mod copiado a mano: instalar reconstruye el exe original (huella 124ea87f…), el juego funciona a 2560x1080 con la tecla M, y restaurar deja el exe original sin carpetas `scripts/`, `images/` ni `respaldo_resoluciones/`.
   - La autoprueba de la herramienta hace lo mismo sobre una carpeta de prueba con archivos sueltos.
 - **Aviso** en la ventana y en el README: elegir una resolución que el monitor o la tarjeta gráfica no admiten hace que el juego se cierre al empezar o cargar la partida.
+
+## 27. Menú principal a la resolución elegida
+
+### 27.1 Cómo pinta el juego (descubierto en esta fase)
+- El juego cambia a 800x600 para los menús. Usa la estructura de modo global `0x6E2660` (ancho en `0x6E2668` y alto en `0x6E266C`, puestos a 800/600 en 0x48A0AC) y fija 800x600 en 0x453C18 (`FUN_00453a70`, al empezar o cargar partida) y en 0x4850CF (Opciones dentro de la partida). Todo pasa por `FUN_004117a0(hwnd, modo)`.
+- Las pantallas de menú (`mplayer.ini`, `options.ini`…) tienen `Size=800 600`. `FUN_00409a20` las centra si el ancho de pantalla (`0x6E27D0`) no es 800.
+- **Cada fotograma**, el juego pinta en una superficie *offscreen* del renderizador (`ddraw_dll.dll`, «sgl»): fuente −1. Después, en 0x40D6C0, la copia al búfer trasero (destino −3) con `sgl_Blt_RC(NULL)` y hace `sgl_SwapBuffer(2)`. La copia solo actualiza lo que ha cambiado, así que el búfer trasero no siempre contiene el fotograma completo.
+- En `ddraw_dll.dll` (cargada en 0x5000000):
+  - fuente actual en `base+0x6E980` y destino actual en `base+0x6E984`;
+  - objeto tipo 4 = superficie DirectDraw, con `IDirectDrawSurface*` en `+0x48`; la *offscreen* es tipo 3 (imagen en memoria);
+  - `IDirectDraw` (versión 1) en `base+0x69220`;
+  - `base = [0x6CE4F8] − 0xF380` (puntero a `sgl_Blt_RC`).
+- **Ratón:** `OnMouseMove` (0x415A90) calcula `cursor = punto * 0x6E27D0 / 0x6DE63C` (ancho lógico / ancho de ventana). Los cursores son `0x6DE640` (x) y `0x6DE638` (y).
+- `sgl_SetScreenDimensions` (`FUN_004103f0`) no desplaza el dibujo 2D (probado).
+
+### 27.2 Solución (`asm/menu.S`, 930 bytes en 0x71D000)
+`.rsrc` crece 0x1000 bytes: `VirtualSize` y `SizeOfRawData` pasan a 0x8000 y `SizeOfImage` a 0x31E000. El archivo pasa a medir 0x2D5000.
+- **`setmode`** (entrada de `FUN_004117a0`, `a1 b0 27 6e 00` → `jmp`):
+  - Si se pide 800x600, lee `AUFLOESUNG` de `.\P2.CFG` (`GetPrivateProfileIntA`, con los textos del propio juego) y toma `tabla[índice]`.
+  - Si su ancho es mayor que 800, copia el modo con W×H y llama al original. Si falla, vuelve a probar con 800x600.
+  - Si funciona, entra en **modo menú**: `0x6E27D0/D4 = 800/600` (lógico, sin centrado de pantallas), calcula `s = min(W/800, H/600)` en 16.16, el tamaño ampliado y el desplazamiento (`OX`, `OY`), y pone el cursor en el centro.
+  - En cualquier cambio de modo libera nuestra superficie.
+- **`present`** (sustituye `call sgl_Blt_RC` en 0x40D6E1), solo en modo menú y con destino DirectDraw:
+  1. Crea (o recrea, si `IsLost`) una superficie DirectDraw propia del tamaño de la pantalla (`IDirectDraw::CreateSurface`, `DDSCAPS_OFFSCREENPLAIN`).
+  2. Cambia un momento la superficie del destino (`[obj+0x48]`) por la nuestra y llama al `sgl_Blt_RC` original. Así las actualizaciones parciales se acumulan en una superficie que nunca se alterna; sin esto el menú se veía con efecto túnel o en negro.
+  3. `Blt` con `DDBLT_COLORFILL` a negro en el búfer trasero.
+  4. `Blt` ampliado de nuestra superficie `(0,0,800,600)` al rectángulo centrado `(OX, OY, OX+800s, OY+600s)`.
+  - Si el destino es el primario en ventana, o no es DirectDraw, hace la copia normal.
+- **`mouse`** (entrada de `OnMouseMove`): en modo menú, `x = (punto.x − OX)·800/ancho_ampliado` e `y` igual, limitados a 0..799 / 0..599. Luego sigue sin el escalado del juego.
+- Al empezar partida, `FUN_00453a70` pide primero 800x600 (modo menú) y después la resolución de partida (sale del modo menú): la partida funciona como antes.
+
+### 27.3 Probado (copia del juego con Wine, escritorio virtual de 2560x1600)
+- 1920x1080:
+  - menú principal ampliado 1,8× con bandas de 240 px (`pruebas/menu_opciones_y_partida_1920x1080.png`);
+  - el ratón resalta la opción correcta;
+  - Opciones → Cancelar;
+  - Un jugador → Configuración → Jugar: la partida a 1920x1080 sin cambios;
+  - Opciones dentro de la partida (ampliadas), Cancelar vuelve a la partida;
+  - Abandonar → confirmación → menú principal ampliado.
+- 2560x1080 (ultrapanorámico): menú principal centrado con bandas de 560 px (`pruebas/menu_principal_2560x1080.png`).
+- Reinstalar, restaurar y reconstruir el original desde una copia a mano con el código nuevo funcionan. `recover_original` recorta los 0x1000 bytes añadidos y restaura `SizeOfImage`, `SizeOfRawData` y `VirtualSize`. El `.exe` de la herramienta es idéntico byte a byte al probado.
+- **Error durante las pruebas:** al entrar en Opciones dentro de la partida el juego se cerraba. La superficie propia, creada en el menú, se usaba después de un cambio de modo. Se corrigió liberándola en cada cambio de modo y comprobando `IsLost`.
+
+**Sin probar:** los vídeos dentro del juego a otras resoluciones, y otros modos del renderizador (ventana sin búfer trasero; ahí el código no actúa y el menú se ve como antes).

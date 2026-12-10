@@ -90,6 +90,20 @@ const SMALL_PATCHES := [
 	{"va": 0x4284e6, "orig": "dd5c2434dd442434", "new": "dc05d8cb71009090", "what": "FUN_00428260: y + desplazamiento (ciudades)"},
 	{"va": 0x428500, "orig": "dd5c2438dd442438", "new": "dc05d0cb71009090", "what": "FUN_00428260: x + desplazamiento (ciudades)"},
 ]
+## Main menu at the chosen resolution (asm/menu.S, assembled at 0x71d000 in the 0x1000
+## bytes the mod adds to the end of .rsrc): setmode +0x0 (entry of FUN_004117a0),
+## present +0x1ae (the offscreen -> back buffer copy at 0x40d6e1), mouse +0x328
+## (OnMouseMove, 0x415a90). Data: DDBLTFX at 0x71d800, our surface at 0x71d900,
+## DDSURFACEDESC at 0x71d980.
+const MENU_VA := 0x71d000
+const MENU_HEX := "c705c0d8710000000000a100d9710085c07410508b08ff5108c70500d97100000000008b442408817808200300000f855e01000081780c580200000f85510100006830d469006a00683cd469006848d46900ff15acb2660085c00f8e320100008b0dfccb710039c87c038d41ff8b0cc500cc71008b14c504cc710081f9200300000f8e0b010000890df8d871008915fcd8710056578b7424108935f4d87100bf70d87100b912000000f3a55f5e8b0df8d87100890d78d871008b0dfcd87100890d7cd871006870d87100ff742408e8d000000083c40885c07513ff35f4d87100ff742408e8ba00000083c408c35053a1f8d87100c1e01031d2bb20030000f7f389c1a1fcd87100c1e01031d2bb58020000f7f339c87e0289c889c1b820030000f7e1c1e810a3ccd87100b858020000f7e1c1e810a3d0d87100a1f8d871002b05ccd87100d1e8a3c4d87100a1fcd871002b05d0d87100d1e8a3c8d87100c705d0276e0020030000c705d4276e0058020000c70540e66d0090010000c70538e66d002c010000c705c0d87100010000005b58c3ff742408ff742408e80400000083c408c3a1b0276e0068a5174100c3833dc0d87100000f8468010000608b1df8e46c0081eb80f300008bbb84e9060085ff0f844c010000837f04040f85420100008d8310fd0000ffd039f80f84320100008b6f4885ed0f84270100008b3500d9710085f6741a568b06ff506085c07457568b06ff5008c70500d97100000000008bb32092060085f60f84f5000000a1fcd87100a388d97100a1f8d87100a38cd971006a006800d971006880d97100568b06ff501885c0740fc70500d9710000000000e9bc000000a100d97100894748ff742424e8c927cfff83c404896f48c705e4d8710000000000c705e8d8710000000000c705ecd8710020030000c705f0d8710058020000a1c4d87100a3d4d871000305ccd87100a3dcd87100a1c8d87100a3d8d871000305d0d87100a3e0d871008b3500d971006800d8710068000400016a006a006a00558b4500ff50146a00680000000168e4d871005668d4d87100558b4500ff5014a310d9710085c07410568b06ff5008c70500d97100000000006131c0c361e91827cfff833dc0d87100007466528b44240c2b05c4d8710069c02003000099f73dccd8710085c07d0231c03d1f0300007e05b81f030000a340e66d008b4424102b05c8d8710069c05802000099f73dd0d8710085c07d0231c03d570200007e05b857020000a338e66d005a31c068955a4100c3a1d0276e0068955a4100c3"
+const MENU_HOOKS := [
+	{"va": 0x4117a0, "to": 0x0, "op": 0xe9, "orig": "a1b0276e00", "what": "menú principal: el modo 800x600 pasa a la resolución elegida (FUN_004117a0)"},
+	{"va": 0x40d6e1, "to": 0x1ae, "op": 0xe8, "orig": "e85a230000", "what": "menú principal: la imagen de 800x600 se amplía y centra en pantalla (0x40d6e1)"},
+	{"va": 0x415a90, "to": 0x328, "op": 0xe9, "orig": "a1d0276e00", "what": "menú principal: el ratón se traduce al menú ampliado (OnMouseMove)"},
+]
+const RSRC_GROW := 0x1000
+const FILE_SIZE_113 := 0x2d4000
 const RESIZE_HOOK_VA := 0x4506c6   # start of the large-layout branch (mov eax,[esi+0xa90])
 const RESIZE_HOOK_ORIG := "8b86900a0000"
 
@@ -156,7 +170,7 @@ static func sha256(data: PackedByteArray) -> String:
 static func foff(va: int) -> int:
 	if va >= 0x401000 and va < 0x66b000:
 		return va - 0x400000
-	if va >= RSRC_VA and va < RSRC_VA + 0x7000:
+	if va >= RSRC_VA and va < RSRC_VA + 0x8000:
 		return va - RSRC_VA + RSRC_RAW
 	return -1
 
@@ -197,8 +211,8 @@ static func patch_exe(src: PackedByteArray, entries: Array) -> Dictionary:
 		res.error = bad
 		return res
 	var d := src.duplicate()
-	if d.size() < RSRC_RAW + 0x7000:
-		res.error = "Este archivo es demasiado pequeño para ser Patrician3.exe 1.13."
+	if d.size() != FILE_SIZE_113:
+		res.error = "Este archivo no tiene el tamaño de Patrician3.exe 1.13 (%d bytes)." % d.size()
 		return res
 	# every place must still hold the original code
 	var checks := []
@@ -209,6 +223,8 @@ static func patch_exe(src: PackedByteArray, entries: Array) -> Dictionary:
 	for p in SMALL_PATCHES:
 		checks.append([p.va, p.orig, p.what])
 	checks.append([RESIZE_HOOK_VA, RESIZE_HOOK_ORIG, "rama del diseño grande"])
+	for h in MENU_HOOKS:
+		checks.append([h.va, h.orig, h.what])
 	for c in checks:
 		var want: PackedByteArray = String(c[1]).hex_decode()
 		if _bytes_at(d, c[0], want.size()) != want:
@@ -224,8 +240,30 @@ static func patch_exe(src: PackedByteArray, entries: Array) -> Dictionary:
 		res.error = "No encuentro la sección .rsrc."
 		return res
 
+	# 0) .rsrc grows by 0x1000 bytes (zeros) for the main-menu code
+	var grow := PackedByteArray()
+	grow.resize(RSRC_GROW)
+	d.append_array(grow)
 	# 1) new code
 	_put(d, CAVE_VA, CAVE_HEX.hex_decode())
+	_put(d, MENU_VA, MENU_HEX.hex_decode())
+	var fx := PackedByteArray()
+	fx.resize(100)
+	fx.encode_u32(0, 100)                 # DDBLTFX.dwSize; fill colour 0 = black
+	_put(d, 0x71d800, fx)
+	var desc := PackedByteArray()
+	desc.resize(108)
+	desc.encode_u32(0, 108)               # DDSURFACEDESC.dwSize
+	desc.encode_u32(4, 7)                 # DDSD_CAPS | DDSD_HEIGHT | DDSD_WIDTH
+	desc.encode_u32(8, 600)
+	desc.encode_u32(12, 800)
+	desc.encode_u32(104, 0x40)            # DDSCAPS_OFFSCREENPLAIN
+	_put(d, 0x71d980, desc)
+	for h in MENU_HOOKS:
+		var j := _jmp(h.va, MENU_VA + int(h.to))
+		j[0] = int(h.op)
+		_put(d, h.va, j)
+		res.changes.append({"what": h.what})
 	res.changes.append({"what": "código nuevo del menú, del marco y del mapa (772 bytes en 0x71c880)"})
 	# 2) hooks
 	for h in HOOKS:
@@ -261,8 +299,11 @@ static func patch_exe(src: PackedByteArray, entries: Array) -> Dictionary:
 		_put(d, LBLPTR_VA + i * 4, p)
 	res.changes.append({"what": "menú con %d resoluciones: %s" % [entries.size(), ", ".join(menu_labels(entries))]})
 	# 5) .rsrc: whole tail loaded, readable + executable
-	d.encode_u32(sh + 8, 0x7000)
+	d.encode_u32(sh + 8, 0x7000 + RSRC_GROW)        # VirtualSize
+	d.encode_u32(sh + 16, 0x7000 + RSRC_GROW)       # SizeOfRawData
 	d.encode_u32(sh + 36, d.decode_u32(sh + 36) | 0xA0000020)
+	var pe := d.decode_u32(0x3c)
+	d.encode_u32(pe + 24 + 56, 0x31d000 + RSRC_GROW)  # SizeOfImage
 	res.data = d
 	res.ok = true
 	return res
@@ -271,7 +312,7 @@ static func patch_exe(src: PackedByteArray, entries: Array) -> Dictionary:
 ## Reads a patched program back on its own terms.
 static func verify_exe(d: PackedByteArray, entries: Array) -> Dictionary:
 	var out := {"ok": false, "count": 0, "labels": [], "hooks": 0}
-	if d.size() < RSRC_RAW + 0x7000:
+	if d.size() < RSRC_RAW + 0x8000:
 		return out
 	out.count = _bytes_at(d, N_VA, 4).decode_u32(0)
 	var labels := []
@@ -287,8 +328,15 @@ static func verify_exe(d: PackedByteArray, entries: Array) -> Dictionary:
 		if _bytes_at(d, h.va, 5) == _jmp(h.va, CAVE_VA + int(h.to)):
 			hooks += 1
 	out.hooks = hooks
+	var menu_ok := _bytes_at(d, MENU_VA, MENU_HEX.length() / 2) == MENU_HEX.hex_decode()
+	for h in MENU_HOOKS:
+		var j := _jmp(h.va, MENU_VA + int(h.to))
+		j[0] = int(h.op)
+		if _bytes_at(d, h.va, 5) != j:
+			menu_ok = false
+	out.menu = menu_ok
 	var cave_ok := _bytes_at(d, CAVE_VA, CAVE_HEX.length() / 2) == CAVE_HEX.hex_decode()
-	out.ok = cave_ok and sizes_ok and hooks == HOOKS.size() and out.count == entries.size() and labels == menu_labels(entries)
+	out.ok = cave_ok and menu_ok and sizes_ok and hooks == HOOKS.size() and out.count == entries.size() and labels == menu_labels(entries)
 	return out
 
 
@@ -649,7 +697,12 @@ static func registry_file() -> PackedByteArray:
 ## untouched 1.13 program from one that already has the mod but no backup (copied by
 ## hand); the result must match SHA_113_FX exactly or it is not used.
 const UNPATCH_REGIONS := [
-	[0x298, "4068"],
+	[0x298, "40680000"],
+	[0x2a0, "00700000"],
+	[0x170, "00d03100"],
+	[0xd6e1, "e85a230000"],
+	[0x117a0, "a1b0276e00"],
+	[0x15a90, "a1d0276e00"],
 	[0x2b4, "40000040"],
 	[0x28210, "83ec08db41"],
 	[0x2838b, "74"],
@@ -694,7 +747,7 @@ static func has_mod_code(d: PackedByteArray) -> bool:
 static func recover_original(d: PackedByteArray) -> PackedByteArray:
 	if not has_mod_code(d) or d.size() < RSRC_TAIL[1]:
 		return PackedByteArray()
-	var out := d.duplicate()
+	var out := d.slice(0, FILE_SIZE_113) if d.size() > FILE_SIZE_113 else d.duplicate()
 	for reg in UNPATCH_REGIONS:
 		var b: PackedByteArray = String(reg[1]).hex_decode()
 		for i in b.size():

@@ -12,6 +12,9 @@ Qué incluye:
 - **Mapa a pantalla completa** (F12) centrado y sin deformar, con marco negro en pantallas panorámicas.
 - **Carta de navegación** sin el mapa repetido en pantallas anchas.
 - **Tecla M** para abrir y cerrar la carta de navegación interactiva.
+- **Menú principal a la resolución elegida.** Incluye Opciones, Cargar partida y la configuración de la partida: el menú, que es de 800 x 600, se amplía sin deformarse, centrado y con bandas negras, en lugar de cambiar la pantalla a 800 x 600. Si eliges 800 x 600, el menú queda como el original.
+
+El historial de cambios está en [`CHANGELOG.md`](CHANGELOG.md).
 
 ---
 
@@ -79,6 +82,9 @@ godot --headless --path <carpeta de este proyecto> --restaurar "<carpeta del jue
 Todos los detalles técnicos (funciones del juego, direcciones, bytes cambiados y cómo se probó) están en **[`DOCUMENTACION_TECNICA.md`](DOCUMENTACION_TECNICA.md)**. El resumen de valores está en `MECHANICS.md` y el código ensamblador en `asm/`.
 
 ## Límites conocidos
+
+- Los vídeos (introducción y similares) se reproducen como en el juego original; no se han revisado a otras resoluciones.
+- El menú ampliado necesita el modo DirectDraw normal del juego. En otros modos (por ejemplo ventana sin búfer trasero), el menú se ve como antes: pequeño, arriba a la izquierda.
 
 - La carta de navegación se queda a la izquierda en pantallas más anchas que el mapa (el resto sale en negro).
 - El mapa original es 4:3: en pantallas panorámicas sale centrado con marco negro.

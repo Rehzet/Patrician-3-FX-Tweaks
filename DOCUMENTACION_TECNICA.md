@@ -758,7 +758,7 @@ El repositorio ya no lleva archivos del juego. La herramienta los lee de la inst
 
 ## 28. La herramienta, sin Godot (Rust)
 
-Hasta la versión 1.0.0 la herramienta era un proyecto de Godot: había que descargar Godot para abrirla. Desde la 1.1.0 es **un único programa nativo** escrito en Rust, sin nada que instalar.
+Hasta la versión 1.0.0 la herramienta era un proyecto de Godot: había que descargar Godot para abrirla. Desde la 2.0.0 es **un único programa nativo** escrito en Rust, sin nada que instalar.
 
 - **Código:**
   - `src/patcher.rs`: todo el parcheo, el mismo código que tenía `patcher.gd` traducido línea a línea.

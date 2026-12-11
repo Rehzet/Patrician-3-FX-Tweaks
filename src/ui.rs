@@ -1,0 +1,597 @@
+//! The tool's window: game folder (mandatory), resolution list, install / restore,
+//! the crash warning and a log. Also runs the checks (--screenshot, --self-test).
+
+use crate::patcher::{self, r, Outcome, Res};
+use crate::{preview, Args, WARNING};
+use eframe::egui::{
+    self, text::LayoutJob, Color32, CornerRadius, FontId, Margin, RichText, ScrollArea, Sense, TextFormat, Vec2,
+};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+const PRESETS: [Res; 15] = [
+    r(1024, 768), r(1280, 720), r(1280, 800), r(1280, 1024), r(1366, 768), r(1440, 900), r(1600, 900),
+    r(1680, 1050), r(1920, 1080), r(1920, 1200), r(2560, 1080), r(2560, 1440), r(2560, 1600),
+    r(3440, 1440), r(3840, 2160),
+];
+
+const BG: Color32 = Color32::from_rgb(0x2a, 0x1a, 0x0c);
+const GOLD: Color32 = Color32::from_rgb(0xf2, 0xc1, 0x4e);
+const TEXT: Color32 = Color32::from_rgb(0xe9, 0xd6, 0xa8);
+const WARN_BG: Color32 = Color32::from_rgb(0x6b, 0x1d, 0x12);
+const WARN_TEXT: Color32 = Color32::from_rgb(0xff, 0xe0, 0xc2);
+const PANEL: Color32 = Color32::from_rgb(0x3d, 0x26, 0x12);
+const LOG_BG: Color32 = Color32::from_rgb(0x1c, 0x11, 0x08);
+const LOG_TEXT: Color32 = Color32::from_rgb(0xe0, 0xe0, 0xe0);
+const LOG_BOLD: Color32 = Color32::WHITE;
+const RED: Color32 = Color32::from_rgb(0xff, 0x8a, 0x65);
+const GREEN: Color32 = Color32::from_rgb(0xa5, 0xd6, 0xa7);
+const ORANGE: Color32 = Color32::from_rgb(0xff, 0xcc, 0x80);
+
+/// One log line: pieces of text, each with its colour.
+type LogLine = Vec<(String, Color32)>;
+
+pub struct App {
+    entries: Vec<Res>,
+    game_dir: Option<PathBuf>,
+    /// the list the person picks from: (size, selected)
+    items: Vec<(Res, bool)>,
+    spin_w: u32,
+    spin_h: u32,
+    current: usize,
+    suggest: Option<PathBuf>,
+    log: Vec<LogLine>,
+    // checks
+    shot: Option<PathBuf>,
+    test: Option<PathBuf>,
+    frames: u32,
+    shot_slot: Arc<Mutex<Option<Arc<egui::ColorImage>>>>,
+    shot_asked: bool,
+    drawn_preview: bool,
+    drawn_warning: bool,
+    drawn_install: bool,
+    drawn_restore: bool,
+}
+
+/// Usual places a local install ends up (Windows, or Wine on Linux). Only a suggestion:
+/// the person always confirms the folder.
+fn game_candidates() -> Vec<PathBuf> {
+    let names = [
+        "Patrician III - Imperio de los Mares", "Patrician III", "Patrician 3", "FX Interactive/Patrician III",
+        "FX Interactive/Patrician 3", "Ascaron/Patrician III",
+    ];
+    let mut roots: Vec<PathBuf> =
+        ["C:/Program Files (x86)", "C:/Program Files", "C:/Juegos", "C:/Games"].iter().map(PathBuf::from).collect();
+    if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
+        let home = PathBuf::from(home);
+        for prefix in [home.join("Games/patrician3/prefix"), home.join(".wine"), home.join("Games/patrician")] {
+            roots.push(prefix.join("drive_c/Program Files (x86)"));
+            roots.push(prefix.join("drive_c/Program Files"));
+            roots.push(prefix.join("drive_c/Juegos"));
+        }
+    }
+    let mut out = Vec::new();
+    for root in &roots {
+        for n in names {
+            out.push(root.join(n));
+        }
+    }
+    out
+}
+
+fn find_installed_game() -> Option<PathBuf> {
+    game_candidates().into_iter().find(|c| c.join("Patrician3.exe").is_file())
+}
+
+fn plain(s: impl Into<String>, c: Color32) -> LogLine {
+    vec![(s.into(), c)]
+}
+
+impl App {
+    pub fn new(cc: &eframe::CreationContext<'_>, a: Args) -> Self {
+        let mut visuals = egui::Visuals::dark();
+        visuals.panel_fill = BG;
+        visuals.override_text_color = None;
+        // always the dark look, whatever the system's light/dark setting is
+        cc.egui_ctx.set_theme(egui::ThemePreference::Dark);
+        cc.egui_ctx.set_visuals_of(egui::Theme::Dark, visuals);
+        add_symbol_fonts(&cc.egui_ctx);
+        let mut app = App {
+            entries: a.entries.unwrap_or_else(|| patcher::DEFAULT_ENTRIES.to_vec()),
+            game_dir: None,
+            items: Vec::new(),
+            spin_w: 1920,
+            spin_h: 1080,
+            current: 5,
+            suggest: find_installed_game(),
+            log: Vec::new(),
+            shot: a.shot,
+            test: a.test,
+            frames: 0,
+            shot_slot: Arc::new(Mutex::new(None)),
+            shot_asked: false,
+            drawn_preview: false,
+            drawn_warning: false,
+            drawn_install: false,
+            drawn_restore: false,
+        };
+        app.fill_list();
+        app.log.push(vec![
+            ("Listo.".into(), LOG_BOLD),
+            (" 1) Elige la carpeta donde está instalado el juego. 2) Marca las resoluciones. 3) Pulsa «Instalar».".into(), LOG_TEXT),
+        ]);
+        app
+    }
+
+    // ------------------------------------------------------------ state
+
+    fn fill_list(&mut self) {
+        let mut sizes: Vec<Res> = PRESETS.to_vec();
+        for e in &self.entries {
+            if *e != r(800, 600) && !sizes.contains(e) {
+                sizes.push(*e);
+            }
+        }
+        sizes.sort();
+        self.items = sizes.into_iter().map(|v| (v, self.entries.contains(&v))).collect();
+        self.list_changed();
+    }
+
+    fn list_changed(&mut self) {
+        let chosen: Vec<Res> = self.items.iter().filter(|(_, s)| *s).map(|(v, _)| *v).collect();
+        self.entries = patcher::normalize(&chosen);
+        self.current = self.current.min(self.entries.len() - 1);
+    }
+
+    fn add_resolution(&mut self, w: u32, h: u32) {
+        let mut chosen = self.entries.clone();
+        chosen.push(r(w, h));
+        self.entries = patcher::normalize(&chosen);
+        self.fill_list();
+    }
+
+    /// Pick exactly these sizes (besides 800 x 600), as a person would in the list.
+    fn choose(&mut self, sizes: &[Res]) {
+        for (v, s) in &mut self.items {
+            *s = sizes.contains(v);
+        }
+        self.list_changed();
+    }
+
+    fn choose_game_dir(&mut self, path: &Path) {
+        if !path.join("Patrician3.exe").is_file() {
+            self.log.push(plain(
+                format!("En «{}» no está Patrician3.exe. Elige la carpeta donde está instalado el juego.", path.display()),
+                RED,
+            ));
+            return;
+        }
+        self.game_dir = Some(path.to_path_buf());
+        self.log.push(plain(format!("Carpeta del juego: {}", path.display()), LOG_TEXT));
+        if patcher::is_installed(path) {
+            self.log.push(plain(
+                "Esta carpeta ya tiene el mod instalado (hay copia de seguridad). Puedes reinstalar con otra lista o restaurar los originales.",
+                LOG_TEXT,
+            ));
+        }
+    }
+
+    fn installed(&self) -> bool {
+        self.game_dir.as_deref().map(patcher::is_installed).unwrap_or(false)
+    }
+
+    fn log_result(&mut self, r: &Outcome) {
+        for line in &r.log {
+            let c = if line.starts_with('✗') { RED } else { LOG_TEXT };
+            self.log.push(plain(line.clone(), c));
+        }
+    }
+
+    fn install(&mut self) -> Outcome {
+        let Some(dir) = self.game_dir.clone() else {
+            return Outcome { ok: false, log: vec!["✗ Elige primero la carpeta del juego.".into()] };
+        };
+        self.log.push(plain("", LOG_TEXT));
+        self.log.push(plain("Instalando…", LOG_BOLD));
+        let r = patcher::install(&dir, &self.entries);
+        self.log_result(&r);
+        if r.ok {
+            self.log.push(vec![
+                ("Hecho.".into(), GREEN),
+                (" En el juego, Opciones → Resolución de pantalla: los botones − y + recorren toda la lista. Se aplica al empezar o cargar una partida. La tecla M abre la carta de navegación.".into(), GREEN),
+            ]);
+            self.log.push(plain(WARNING, ORANGE));
+        }
+        r
+    }
+
+    fn restore(&mut self) -> Outcome {
+        let Some(dir) = self.game_dir.clone() else {
+            return Outcome { ok: false, log: vec!["✗ Elige primero la carpeta del juego.".into()] };
+        };
+        self.log.push(plain("", LOG_TEXT));
+        self.log.push(plain("Restaurando los originales…", LOG_BOLD));
+        let r = patcher::restore(&dir);
+        self.log_result(&r);
+        r
+    }
+
+    // ------------------------------------------------------------ drawing
+
+    fn heading(ui: &mut egui::Ui, s: &str) {
+        ui.label(RichText::new(s).size(18.0).color(GOLD));
+    }
+
+    fn label(ui: &mut egui::Ui, s: &str) {
+        ui.add(egui::Label::new(RichText::new(s).color(TEXT)).wrap());
+    }
+
+    fn panel(c: Color32) -> egui::Frame {
+        egui::Frame::new().fill(c).corner_radius(CornerRadius::same(4)).inner_margin(Margin::same(12))
+    }
+
+    fn draw(&mut self, ui: &mut egui::Ui) {
+        ui.spacing_mut().item_spacing = Vec2::new(8.0, 10.0);
+        ui.label(RichText::new("Patrician III · Menú de resoluciones ampliado").size(28.0).color(GOLD));
+        Self::label(
+            ui,
+            &format!(
+                "Hasta {} resoluciones en el propio menú de Opciones del juego. Solo para Patrician III 1.13, versión de FX en español.",
+                patcher::MAX_ENTRIES
+            ),
+        );
+        let warning = format!("⚠ {}", WARNING);
+        Self::panel(WARN_BG).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.add(egui::Label::new(RichText::new(&warning).color(WARN_TEXT)).wrap());
+        });
+        self.drawn_warning = warning.contains("crashea");
+
+        let body_h = ui.available_height();
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 14.0;
+            // left: the options menu as the game will show it
+            let (rect, _) = ui.allocate_exact_size(Vec2::new(420.0, body_h), Sense::hover());
+            preview::draw(ui.painter(), rect, &self.entries, self.current);
+            self.drawn_preview = true;
+            // right: the three steps
+            Self::panel(PANEL).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.set_height(body_h - 24.0);
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 8.0;
+                    self.steps(ui);
+                });
+            });
+        });
+    }
+
+    fn steps(&mut self, ui: &mut egui::Ui) {
+        Self::heading(ui, "1. Carpeta del juego (obligatorio)");
+        let folder = match &self.game_dir {
+            None => "Todavía no has elegido la carpeta del juego (la que contiene Patrician3.exe).".to_string(),
+            Some(d) => format!("{}{}", d.display(), if self.installed() { "   · mod instalado" } else { "" }),
+        };
+        Self::label(ui, &folder);
+        ui.horizontal(|ui| {
+            if ui.button("Elegir carpeta del juego…").clicked() {
+                if let Some(p) = rfd::FileDialog::new()
+                    .set_title("Elige la carpeta del juego (donde está Patrician3.exe)")
+                    .pick_folder()
+                {
+                    self.choose_game_dir(&p);
+                }
+            }
+            if let Some(found) = self.suggest.clone() {
+                if ui.button("Usar la que he encontrado").on_hover_text(found.display().to_string()).clicked() {
+                    self.choose_game_dir(&found);
+                }
+            }
+        });
+
+        Self::heading(ui, "2. Resoluciones del menú");
+        Self::label(
+            ui,
+            &format!(
+                "El menú tendrá {} resoluciones: {}",
+                self.entries.len(),
+                patcher::menu_labels(&self.entries).join(", ")
+            ),
+        );
+        let mut changed = false;
+        let mut activated: Option<Res> = None;
+        Self::panel(LOG_BG).inner_margin(Margin::same(6)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ScrollArea::vertical().id_salt("lista").max_height(130.0).show(ui, |ui| {
+                let col_w = (ui.available_width() - 16.0) / 3.0;
+                egui::Grid::new("res").num_columns(3).spacing([8.0, 4.0]).show(ui, |ui| {
+                    for (i, (v, sel)) in self.items.iter_mut().enumerate() {
+                        let resp = ui.add_sized(
+                            [col_w, 22.0],
+                            egui::Button::selectable(*sel, format!("{} x {}", v.w, v.h)),
+                        );
+                        if resp.clicked() {
+                            *sel = !*sel;
+                            changed = true;
+                        }
+                        if resp.double_clicked() {
+                            activated = Some(*v);
+                        }
+                        if i % 3 == 2 {
+                            ui.end_row();
+                        }
+                    }
+                });
+            });
+        });
+        if changed {
+            self.list_changed();
+        }
+        if let Some(v) = activated {
+            self.current = self.entries.iter().position(|e| *e == v).unwrap_or(0);
+        }
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Otra:").color(TEXT));
+            ui.add(egui::DragValue::new(&mut self.spin_w).range(patcher::MIN_W..=patcher::MAX_W).prefix("Ancho "));
+            ui.add(egui::DragValue::new(&mut self.spin_h).range(patcher::MIN_H..=patcher::MAX_H).prefix("Alto "));
+            if ui.button("Añadir a la lista").clicked() {
+                self.add_resolution(self.spin_w, self.spin_h);
+            }
+        });
+
+        Self::heading(ui, "3. Instalar o deshacer");
+        Self::label(
+            ui,
+            &format!(
+                "Antes de cambiar nada se guarda una copia de los archivos originales en la carpeta «{}» dentro del juego. Si no se puede hacer la copia, no se instala.",
+                patcher::BACKUP_DIR
+            ),
+        );
+        let bad = patcher::validate(&self.entries);
+        let can_install = bad.is_empty() && self.game_dir.is_some();
+        let install_text = if !bad.is_empty() {
+            bad
+        } else if self.game_dir.is_none() {
+            "Elige primero la carpeta del juego".to_string()
+        } else {
+            "Instalar en el juego".to_string()
+        };
+        let can_restore = self.installed();
+        ui.horizontal(|ui| {
+            let restore_w = 190.0;
+            let iw = (ui.available_width() - restore_w - 8.0).max(120.0);
+            let ib = ui.add_enabled(
+                can_install,
+                egui::Button::new(RichText::new(install_text).size(18.0)).min_size(Vec2::new(iw, 44.0)),
+            );
+            self.drawn_install = true;
+            if ib.clicked() {
+                self.install();
+            }
+            let rb = ui.add_enabled(
+                can_restore,
+                egui::Button::new("Restaurar originales").min_size(Vec2::new(restore_w, 44.0)),
+            );
+            self.drawn_restore = true;
+            if rb.clicked() {
+                self.restore();
+            }
+        });
+
+        Self::panel(LOG_BG).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.set_min_height((ui.available_height() - 4.0).max(100.0));
+            ScrollArea::vertical().id_salt("registro").stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
+                for line in &self.log {
+                    let mut job = LayoutJob::default();
+                    for (s, c) in line {
+                        // ✓/✗ drawn with the marks the built-in fonts have
+                        let s = s.replace('✓', "✔").replace('✗', "❌");
+                        job.append(&s, 0.0, TextFormat { font_id: FontId::proportional(14.0), color: *c, ..Default::default() });
+                    }
+                    job.wrap.max_width = ui.available_width();
+                    ui.label(job);
+                }
+            });
+        });
+    }
+
+    // ------------------------------------------------------------ checks
+
+    /// A small stand-in game folder for the self-test, made from the local copies in
+    /// originales/ (kept out of the repository): the program plus loose scripts/images.
+    fn make_test_game() -> Option<PathBuf> {
+        let base = project_dir();
+        let src = base.join("originales");
+        let dst = base.join("salida").join("autoprueba_juego");
+        if patcher::is_installed(&dst) {
+            patcher::restore(&dst);
+        }
+        if !src.join("Patrician3.exe").is_file() {
+            return None;
+        }
+        let mut files = vec!["Patrician3.exe".to_string()];
+        for sub in ["scripts", "images"] {
+            if let Ok(rd) = std::fs::read_dir(src.join(sub)) {
+                let mut names: Vec<String> = rd
+                    .flatten()
+                    .filter(|f| f.path().is_file())
+                    .map(|f| format!("{}/{}", sub, f.file_name().to_string_lossy()))
+                    .collect();
+                names.sort();
+                files.extend(names);
+            }
+        }
+        for rel in &files {
+            patcher::write(&patcher::join(&dst, rel), &patcher::read(&patcher::join(&src, rel)));
+        }
+        Some(dst)
+    }
+
+    fn run_self_test(&mut self) {
+        let mut steps = Vec::new();
+        let tg = Self::make_test_game();
+        let original_exe = tg.as_ref().map(|t| patcher::sha256(&patcher::read(&t.join("Patrician3.exe")))).unwrap_or_default();
+        // move: choose the game folder and a set of resolutions, as a person would
+        if let Some(t) = &tg {
+            self.choose_game_dir(t);
+        }
+        self.choose(&[r(1280, 720), r(1366, 768), r(1600, 900), r(1920, 1080), r(2560, 1440), r(3440, 1440)]);
+        let labels = patcher::menu_labels(&self.entries);
+        let can_install = patcher::validate(&self.entries).is_empty() && self.game_dir.is_some();
+        steps.push(serde_json::json!({
+            "step": "move",
+            "passed": tg.is_some() && self.game_dir == tg && self.entries.len() == 7 && labels.get(6).map(|s| s.as_str()) == Some("3440 x 1440") && can_install,
+            "detail": format!("eligió la carpeta del juego de prueba y 6 resoluciones; menú: {}", labels.join(", ")),
+        }));
+
+        // act: install (mandatory backup), check the game files, then restore the originals
+        let mut ok = false;
+        let mut detail = "sin carpeta de prueba (falta originales/)".to_string();
+        if let Some(t) = tg.clone() {
+            let r = self.install();
+            let v = patcher::verify_exe(&patcher::read(&t.join("Patrician3.exe")), &self.entries);
+            let m = patcher::read_manifest(&t);
+            let backup_exe = patcher::sha256(&patcher::read(&t.join(patcher::BACKUP_DIR).join("Patrician3.exe")));
+            let accel = String::from_utf8_lossy(&patcher::read(&t.join("scripts").join("accelMap.ini"))).into_owned();
+            let map = patcher::bmp_info(&patcher::read(&t.join("images").join("Vollansichtskarte_3440x1440.bmp")));
+            let state = |k: &str| m.get(k).map(|s| s.as_str()).unwrap_or("");
+            let installed = r.ok
+                && v.ok
+                && v.count == 7
+                && state("Patrician3.exe") == "copiado"
+                && state("images/Vollansichtskarte_3440x1440.bmp") == "nuevo"
+                && backup_exe == original_exe
+                && patcher::ini_value(&accel, "SCREEN9", "Size") == "3440 1440"
+                && map.map(|b| b.w) == Some(3440);
+            let rr = self.restore();
+            let back = patcher::sha256(&patcher::read(&t.join("Patrician3.exe")));
+            let restored = rr.ok
+                && back == original_exe
+                && !t.join("images").join("Vollansichtskarte_3440x1440.bmp").exists()
+                && !patcher::is_installed(&t);
+            ok = installed && restored;
+            detail = format!(
+                "instalado con copia de seguridad ({} archivos en la lista, exe original guardado: {}), {} entradas en el menú; restaurado: exe original {}, archivos añadidos borrados {}",
+                m.len(),
+                backup_exe == original_exe,
+                v.count,
+                back == original_exe,
+                restored
+            );
+        }
+        steps.push(serde_json::json!({"step": "act", "passed": ok, "detail": detail}));
+
+        let hud_ok = self.drawn_preview && self.drawn_warning && self.drawn_install && self.drawn_restore;
+        steps.push(serde_json::json!({
+            "step": "hud",
+            "passed": hud_ok,
+            "detail": "vista del menú, aviso de resoluciones incompatibles, carpeta, lista, Instalar y Restaurar",
+        }));
+
+        if let Some(path) = self.test.take() {
+            if let Some(parent) = path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let json = serde_json::json!({"version": 1, "steps": steps});
+            let _ = std::fs::write(&path, serde_json::to_string_pretty(&json).unwrap_or_default());
+        }
+        // back to a clean window for the picture
+        self.game_dir = None;
+        self.entries = patcher::DEFAULT_ENTRIES.to_vec();
+        self.fill_list();
+    }
+
+    fn checks(&mut self, ctx: &egui::Context) {
+        if self.shot.is_none() && self.test.is_none() {
+            return;
+        }
+        ctx.request_repaint();
+        self.frames += 1;
+        if self.test.is_some() && self.frames == 30 {
+            self.run_self_test();
+            if self.shot.is_none() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                return;
+            }
+        }
+        if self.shot.is_some() && self.frames >= 120 && !self.shot_asked {
+            self.shot_asked = true;
+            let slot = self.shot_slot.clone();
+            let c = ctx.clone();
+            ctx.request_screenshot(move |img| {
+                *slot.lock().unwrap() = Some(img);
+                c.request_repaint();
+            });
+        }
+        let img = self.shot_slot.lock().unwrap().take();
+        if let (Some(img), Some(path)) = (img, self.shot.clone()) {
+            save_png(&img, &path);
+            self.shot = None;
+            if self.test.is_none() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        }
+    }
+}
+
+/// Ubuntu-Light lacks a few symbols the log uses: every other built-in font (Hack has
+/// →, the emoji fonts have ✔ ❌ ⚠) comes after it as a fallback.
+fn add_symbol_fonts(ctx: &egui::Context) {
+    let mut fonts = egui::FontDefinitions::default();
+    let builtin: Vec<String> = fonts.font_data.keys().cloned().collect();
+    for name in builtin {
+        for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+            let list = fonts.families.entry(family).or_default();
+            if !list.contains(&name) {
+                list.push(name.clone());
+            }
+        }
+    }
+    ctx.set_fonts(fonts);
+}
+
+/// The folder holding originales/ (for the self-test): the current folder or one of the
+/// program's parent folders.
+fn project_dir() -> PathBuf {
+    let mut c: Vec<PathBuf> = Vec::new();
+    if let Ok(cwd) = std::env::current_dir() {
+        c.push(cwd);
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        let mut p = exe.parent().map(Path::to_path_buf);
+        while let Some(d) = p {
+            c.push(d.clone());
+            p = d.parent().map(Path::to_path_buf);
+        }
+    }
+    c.iter()
+        .find(|d| d.join("originales").join("Patrician3.exe").is_file())
+        .or_else(|| c.iter().find(|d| d.join("Cargo.toml").is_file()))
+        .cloned()
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+fn save_png(img: &egui::ColorImage, path: &Path) {
+    let [w, h] = img.resolution();
+    let mut raw = Vec::with_capacity(w * h * 4);
+    for p in img.pixels() {
+        raw.extend_from_slice(&[p.r(), p.g(), p.b(), 255]);
+    }
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Some(buf) = image::RgbaImage::from_raw(w as u32, h as u32, raw) {
+        let _ = buf.save(path);
+    }
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        self.checks(&ctx);
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(BG).inner_margin(Margin::symmetric(16, 12)))
+            .show(ui, |ui| self.draw(ui));
+    }
+}

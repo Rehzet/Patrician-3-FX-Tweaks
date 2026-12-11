@@ -12,7 +12,8 @@ Documentación técnica completa de la modificación de `Patrician3.exe`: pasar 
   | `asm/cave.lst` | listado ensamblado con direcciones |
   | `asm/sites.py` | ensamblado de los 5 bloques reescritos |
   | `asm/prototipo_parche.py` | primer parcheador en Python, el que se probó en el juego |
-  | `patcher.gd` | el parcheador de la herramienta; produce el mismo resultado byte a byte |
+  | `src/patcher.rs` | el parcheador de la herramienta (Rust); produce el mismo resultado byte a byte |
+  | `asm/cave.hex`, `asm/menu.hex` | los bytes ensamblados de `cave.S` y `menu.S` que escribe la herramienta |
   | `MECHANICS.md` | resumen de reglas y valores |
 
 ---
@@ -42,6 +43,11 @@ Documentación técnica completa de la modificación de `Patrician3.exe`: pasar 
 21. [Límites conocidos y siguientes pasos](#21-límites-conocidos-y-siguientes-pasos)
 22. [Historia: del método del repositorio al menú ampliado](#22-historia-del-método-del-repositorio-al-menú-ampliado)
 23. [Mapa a pantalla completa: una sección y una textura por resolución](#23-mapa-a-pantalla-completa-una-sección-y-una-textura-por-resolución)
+24. [Ultrapanorámico: mapa centrado con marco y carta de navegación sin repetición](#24-ultrapanorámico-mapa-centrado-con-marco-y-carta-de-navegación-sin-repetición)
+25. [Tecla M para abrir y cerrar el mapa](#25-tecla-m-para-abrir-y-cerrar-el-mapa)
+26. [Herramienta para cualquier persona](#26-herramienta-para-cualquier-persona-carpeta-del-juego-copia-de-seguridad-obligatoria-y-restauración)
+27. [Menú principal a la resolución elegida](#27-menú-principal-a-la-resolución-elegida)
+28. [La herramienta, sin Godot (Rust)](#28-la-herramienta-sin-godot-rust)
 
 ---
 
@@ -349,7 +355,7 @@ fin: nop × 35
 | 0x4869E7 | 65 | `EAX` | `[esp+0x48]`/`[esp+0x4C]` | |
 | 0x48A9FB | 66 | `EAX` | `[esp+0x24]`/`[esp+0x28]` | |
 
-Los bytes exactos están en `patcher.gd` (constante `SITES`) y en el apartado 17. La configuración guarda el índice en un byte (`[cfg+0x1F]`) y en P2.CFG como número (`AUFLOESUNG=%d`), así que cabe sin problema hasta 16.
+Los bytes exactos están en `src/patcher.rs` (constante `SITES`) y en el apartado 17. La configuración guarda el índice en un byte (`[cfg+0x1F]`) y en P2.CFG como número (`AUFLOESUNG=%d`), así que cabe sin problema hasta 16.
 
 ## 12. Forzar el diseño grande para cualquier ancho
 
@@ -449,7 +455,7 @@ Comparación de `originales/Patrician3.exe` con `mod/Patrician3_menu_9_resolucio
 
 Nada más del fichero cambia: tamaño, resto de código, datos y recursos quedan idénticos.
 
-Comprobaciones previas que hace el parcheador (`patcher.gd`, `patch_exe`):
+Comprobaciones previas que hace el parcheador (`src/patcher.rs`, `patch_exe`):
 - Cada sitio contiene todavía los bytes originales (constantes `HOOKS`, `SITES`, `SMALL_PATCHES` y `RESIZE_HOOK_ORIG`).
 - Los 0x7C0 bytes de la cola de .rsrc son todos cero.
 - Existe la sección `.rsrc`.
@@ -480,14 +486,14 @@ Después relee el resultado (`verify_exe`): N, la tabla, los textos, los 6 desv�
 Con un editor hexadecimal, sobre una copia de `Patrician3.exe` 1.13 FX (SHA-256 arriba):
 
 1. En 0x298 escribe `00 70 00 00`; en 0x2B4 escribe `60 00 00 60`.
-2. En 0x2D3880 pega los 376 bytes de `CAVE_HEX` (`patcher.gd`, o `asm/cave.lst`).
+2. En 0x2D3880 pega los 376 bytes de `asm/cave.hex` (o `asm/cave.lst`).
 3. En 0x2D3BFC escribe N (u32). En 0x2D3C00 escribe N pares {ancho, alto} (u32 little-endian; el primero, 800/600). En 0x2D3C80, N punteros `0x71CCC0 + i*12`. En 0x2D3CC0, los textos de 12 bytes rellenos con ceros.
 4. Los 6 saltos del apartado 10 y el de 0x4506C6.
 5. Los 5 bloques del apartado 11 (bytes en `SITES`).
 6. Los cambios del apartado 12 y el del apartado 13.
 7. Prepara `scripts/` e `images/` como en el apartado 15 y cópialos junto al .exe.
 
-Es más cómodo con la herramienta: `godot --headless --path app --make-mod <carpeta>`, o la ventana. Para cambiar el código: edita `asm/cave.S`, ensambla con
+Es más cómodo con la herramienta: `patrician3-resoluciones --instalar <carpeta>`, o la ventana. Para cambiar el código: edita `asm/cave.S`, ensambla con
 
 ```
 as --32 -o cave.o cave.S
@@ -495,7 +501,7 @@ ld -m elf_i386 -e 0 -Ttext=0x71c880 --oformat binary -o cave.bin cave.o
 truncate -s <cave_end> cave.bin
 ```
 
-y copia los bytes en `CAVE_HEX`. Si cambian las posiciones internas, actualiza los desplazamientos `to` de `HOOKS` y el `+0xd3` de `resize`.
+y copia los bytes, en hexadecimal, a `asm/cave.hex` (la herramienta los incluye al compilar). Si cambian las posiciones internas, actualiza los desplazamientos `to` de `HOOKS` y el `+0xd3` de `resize`.
 
 ## 20. Cómo deshacerlo
 
@@ -602,7 +608,7 @@ La sección `.rsrc` pasa a ser también escribible (Characteristics `0x60000060`
   - Desvío en 0x428210 (`83 ec 08 db 41` → `e9 0f 48 2f 00`, `jmp scaleset` en 0x71CA24). Calcula `s = min(W/2400, H/1800)` con `fcomi`, pone `escalaX = escalaY = s` y guarda los desplazamientos como dobles: `offX+0.5` en 0x71CBC0, `offY+0.5` en 0x71CBC8, `offX/s` en 0x71CBD0 y `offY/s` en 0x71CBD8, con `offX = (W − 2400s)/2` y `offY = (H − 1800s)/2`.
   - En 0x428DB0, 0x428E24 (x) y 0x428DE4, 0x428E59 (y), `fadd qword [0x66D4D8]` (0.5) pasa a `fadd qword [0x71CBC0 / 0x71CBC8]`.
   - En 0x4284E6 y 0x428500, la pareja inútil `fstp qword [esp+34/38]; fld qword [esp+34/38]` (8 bytes) pasa a `fadd qword [0x71CBD8 / 0x71CBD0]; nop; nop`, así que `x = (wx + offX/s) * s`. Se comprobó que esos huecos de la pila se vuelven a escribir antes de leerse.
-  - `Size` y el fotograma siguen siendo W×H (pantalla entera, sin el centrado del motor). La imagen `Vollansichtskarte_WxH.bmp` es un lienzo W×H del color más oscuro de la paleta, con el mapa escalado a 2400s × 1800s en (offX, offY) (`map_canvas` en `patcher.gd`).
+  - `Size` y el fotograma siguen siendo W×H (pantalla entera, sin el centrado del motor). La imagen `Vollansichtskarte_WxH.bmp` es un lienzo W×H del color más oscuro de la paleta, con el mapa escalado a 2400s × 1800s en (offX, offY) (`map_canvas` en `src/patcher.rs`).
 - **Probado** a 2560x1080 con los archivos de la herramienta: mapa centrado con marco negro y ciudades en su sitio (`pruebas/mapa_centrado_2560x1080.png`).
 - **Error durante la prueba:** el primer intento rompió el juego con un fallo de página al escribir en 0x71CBE0, porque `.rsrc` no permitía escribir. Se corrigió con el permiso de escritura indicado al principio de este apartado.
 
@@ -688,7 +694,7 @@ El repositorio ya no lleva archivos del juego. La herramienta los lee de la inst
 - **Archivo empaquetado `p2arch0_spa.cpr`** (`ASCARON_ARCHIVE V0.9`):
   - Estructura: desde 0x20, bloques `{tamaño_bloque (0x1000), usado, número, tamaño_datos}` seguidos de entradas `{desplazamiento, tamaño, marca, nombre\0}` y de `tamaño_datos` bytes de datos. El siguiente bloque está en `bloque + tamaño_bloque + tamaño_datos`. Marca 1 = guardado tal cual.
   - En la 1.13 FX, `p2arch0_spa.cpr` contiene `scripts\accelMap.ini`, `screenGame.ini`, `textures.ini`, `scrollmaps.ini`, `images\HauptscreenA1280.bmp`, `HauptscreenE1280.bmp`, `Vollansichtskarte.bmp` (2400x1800) y `Vollansichtskarte1280.bmp`. Este último mide 1280x1024; el «original» de 2400x1800 del repositorio de referencia era otro archivo. Los mapas por resolución se hacen ahora a partir de `Vollansichtskarte.bmp`.
-  - Implementación: `archive_index` / `archive_read` en `patcher.gd`.
+  - Implementación: `archive_index` / `archive_read` en `src/patcher.rs`.
 - **Orden para leer un original** (`GameFolder.original`):
   1. el archivo empaquetado (las copias sueltas pueden ser de otro mod);
   2. la copia guardada por una instalación anterior;
@@ -749,3 +755,26 @@ El repositorio ya no lleva archivos del juego. La herramienta los lee de la inst
 - **Error durante las pruebas:** al entrar en Opciones dentro de la partida el juego se cerraba. La superficie propia, creada en el menú, se usaba después de un cambio de modo. Se corrigió liberándola en cada cambio de modo y comprobando `IsLost`.
 
 **Sin probar:** los vídeos dentro del juego a otras resoluciones, y otros modos del renderizador (ventana sin búfer trasero; ahí el código no actúa y el menú se ve como antes).
+
+## 28. La herramienta, sin Godot (Rust)
+
+Hasta la versión 1.0.0 la herramienta era un proyecto de Godot: había que descargar Godot para abrirla. Desde la 1.1.0 es **un único programa nativo** escrito en Rust, sin nada que instalar.
+
+- **Código:**
+  - `src/patcher.rs`: todo el parcheo, el mismo código que tenía `patcher.gd` traducido línea a línea.
+  - `src/ui.rs`: la ventana, hecha con [egui](https://github.com/emilk/egui).
+  - `src/preview.rs`: la vista del menú de Opciones.
+  - `src/main.rs`: la línea de órdenes.
+  - El código máquina nuevo se lee al compilar de `asm/cave.hex` y `asm/menu.hex`.
+- **Mismo resultado byte a byte.** Se instaló con las dos versiones (Godot y Rust) en copias idénticas del juego y se compararon todos los archivos con `diff -r`:
+  - instalación nueva (5 resoluciones, hasta 3440 x 1440);
+  - reinstalación sobre una ya instalada (copia de seguridad conservada);
+  - juego con una versión anterior del mod copiada a mano (reconstrucción del original).
+
+  Los tres casos son idénticos, también el programa ya probado en el juego. El registro de la línea de órdenes sale igual, salvo la cabecera que imprimía Godot.
+- **Windows:** el `.exe` no necesita ninguna DLL aparte (enlace estático del entorno de ejecución).
+  - Se compiló con `cargo build --release --target x86_64-pc-windows-gnullvm` (cadena llvm-mingw).
+  - Se probó bajo Wine: la ventana y la instalación por línea de órdenes, con el mismo resultado byte a byte.
+  - El flujo `.github/workflows/compilar.yml` compila Windows y Linux en GitHub y adjunta los dos programas a cada versión etiquetada (`v*`).
+- **Selector de carpeta:** el diálogo nativo del sistema (biblioteca `rfd`).
+- **Línea de órdenes:** las mismas opciones que antes (`--instalar`, `--restaurar`, `--resoluciones`), ahora sobre el propio programa. En Windows el programa no abre consola al hacer doble clic; desde una consola, escribe el registro en ella.

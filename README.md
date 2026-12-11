@@ -31,12 +31,15 @@ Si te pasa:
 ## Requisitos
 
 - **Patrician III 1.13 de FX en español** instalado, en Windows o en Linux con Wine. Otras versiones (por ejemplo la de GOG o versiones sin parchear) **no son compatibles**: la herramienta lo detecta y no toca nada.
-- **[Godot 4](https://godotengine.org/download)** (probado con la versión 4.7; se recomienda esa o una posterior) para abrir la herramienta. Es gratuito y no hace falta instalarlo: basta con descargarlo y abrirlo.
+- **Nada más.** La herramienta es un único programa: no hace falta instalar nada (ni Godot, ni Python, ni otros programas).
 
 ## Cómo usarlo
 
-1. **Descarga** este repositorio (botón *Code → Download ZIP*) y descomprímelo.
-2. **Abre Godot**, pulsa *Importar*, elige el archivo `project.godot` de esta carpeta y pulsa *Importar y editar*. Después pulsa ▶ (*Ejecutar proyecto*, o F5).
+1. **Descarga el programa** desde la página de versiones del repositorio (*Releases*):
+   - Windows: `patrician3-resoluciones-windows.exe`.
+   - Linux: `patrician3-resoluciones-linux`. Dale permiso de ejecución si hace falta: `chmod +x patrician3-resoluciones-linux`.
+2. **Ábrelo** con doble clic.
+   - Windows puede avisar de que el programa es de un editor desconocido: pulsa *Más información → Ejecutar de todas formas*.
 3. En la ventana de la herramienta:
    1. **Elige la carpeta del juego**, la que contiene `Patrician3.exe`. Es obligatorio. Si la herramienta encuentra el juego en un sitio habitual, te ofrece un botón para usar esa carpeta.
       - En Windows suele ser `C:\Program Files (x86)\Patrician III - Imperio de los Mares`.
@@ -64,14 +67,24 @@ La herramienta lo detecta y reconstruye el `Patrician3.exe` original, comproband
 
 ### Windows: permisos
 
-Si el juego está en `C:\Program Files (x86)`, puede que tengas que ejecutar Godot como administrador para que la herramienta pueda escribir en esa carpeta.
+Si el juego está en `C:\Program Files (x86)`, puede que tengas que abrir la herramienta como administrador (clic derecho → *Ejecutar como administrador*) para que pueda escribir en esa carpeta.
 
 ### Línea de órdenes (opcional)
 
 ```
-godot --headless --path <carpeta de este proyecto> --instalar "<carpeta del juego>" --resoluciones 1280x720,1920x1080,2560x1440
-godot --headless --path <carpeta de este proyecto> --restaurar "<carpeta del juego>"
+patrician3-resoluciones --instalar "<carpeta del juego>" --resoluciones 1280x720,1920x1080,2560x1440
+patrician3-resoluciones --restaurar "<carpeta del juego>"
 ```
+
+### Compilarlo tú (opcional)
+
+Solo si quieres compilar el programa a partir del código. Necesitas [Rust](https://rustup.rs) y, en esta carpeta, ejecuta:
+
+```
+cargo build --release
+```
+
+El programa queda en `target/release/`. Cada versión etiquetada (`v*`) se compila sola en GitHub para Windows y Linux (`.github/workflows/compilar.yml`).
 
 ## Qué cambia en el juego
 

@@ -1,0 +1,1432 @@
+//! Extends the game's own options menu (Patrician III 1.13, FX Spanish) from three
+//! resolution entries to a list of up to 16. Every offset, pattern and rule here is
+//! documented in DOCUMENTACION_TECNICA.md and MECHANICS.md; the new machine code is in
+//! asm/cave.S and asm/menu.S (assembled bytes in asm/cave.hex and asm/menu.hex).
+
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+pub const SHA_113_FX: &str = "124ea87f04fe6067e4af3767ed88957d14002994590253a8e093fdf1bb4b8b40";
+
+pub const MIN_W: u32 = 1024;
+pub const MIN_H: u32 = 720;
+pub const MAX_W: u32 = 3840;
+pub const MAX_H: u32 = 2160;
+pub const MAX_ENTRIES: usize = 16;
+pub const LABEL_ROOM: usize = 12;
+pub const SIDE_PANEL_W: u32 = 284; // right-hand column
+pub const TOP_ROWS: u32 = 600; // the lower-right panel starts 600 px down
+pub const BAR_H: u32 = 42; // top bar height
+pub const BAR_CAP: u32 = 20; // ornament kept at each end when the top bar is widened
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, PartialOrd, Ord, Hash)]
+pub struct Res {
+    pub w: u32,
+    pub h: u32,
+}
+
+pub const fn r(w: u32, h: u32) -> Res {
+    Res { w, h }
+}
+
+/// The first entry stays 800 x 600: the game picks its own small layout for width 800.
+pub const DEFAULT_ENTRIES: [Res; 9] = [
+    r(800, 600), r(1024, 768), r(1280, 720), r(1366, 768), r(1600, 900),
+    r(1920, 1080), r(1920, 1200), r(2560, 1080), r(2560, 1440),
+];
+
+// ---------------------------------------------------------------- new data area
+// The tail of .rsrc (file 0x2d3840-0x2d4000, VA 0x71c840-0x71d000) is zero padding
+// inside the loaded image. The mod marks .rsrc executable and puts its code and
+// tables there.
+pub const RSRC_VA: u32 = 0x716000;
+pub const RSRC_RAW: u32 = 0x2cd000;
+pub const CAVE_VA: u32 = 0x71c880;
+pub const N_VA: u32 = 0x71cbfc; // number of entries
+pub const TBL_VA: u32 = 0x71cc00; // {width, height} x 16
+pub const LBLPTR_VA: u32 = 0x71cc80; // pointer to each menu text x 16
+pub const LBLSTR_VA: u32 = 0x71ccc0; // menu texts, 12 bytes each
+
+/// asm/cave.S assembled at 0x71c880 (772 bytes): select +0x00, next +0x27, prev +0x32,
+/// available +0x3d, setdepth +0x57, arrows +0x7b, resize +0xd3, mapsec +0x13c,
+/// scaleset +0x1a4, chartsize +0x243, mkey_open +0x276, mkey_close +0x2e7.
+pub const CAVE_HEX: &str = include_str!("../asm/cave.hex");
+
+pub struct Hook {
+    pub va: u32,
+    pub to: u32,
+    pub orig: &'static str,
+    pub what: &'static str,
+}
+
+/// Old functions of the menu's mode object, replaced by a jump to the new code.
+pub const HOOKS: [Hook; 8] = [
+    Hook { va: 0x429540, to: 0x00, orig: "8b4424045356", what: "elegir resolución (FUN_00429540)" },
+    Hook { va: 0x429880, to: 0x27, orig: "8b410456be01", what: "botón + (FUN_00429880)" },
+    Hook { va: 0x4298d0, to: 0x32, orig: "8b410456be01", what: "botón − (FUN_004298d0)" },
+    Hook { va: 0x4296d0, to: 0x3d, orig: "8b44240485c0", what: "¿disponible? (FUN_004296d0)" },
+    Hook { va: 0x4295f0, to: 0x57, orig: "8b44240453bb", what: "profundidad de color (FUN_004295f0)" },
+    Hook { va: 0x429760, to: 0x7b, orig: "83ec188b4108", what: "activar botones (FUN_00429760)" },
+    Hook { va: 0x450757, to: 0x13c, orig: "6a02518bcc", what: "mapa a pantalla completa: sección de accelMap.ini propia de cada resolución (FUN_00450620)" },
+    Hook { va: 0x428210, to: 0x1a4, orig: "83ec08db41", what: "mapa a pantalla completa: escala uniforme y centrado (FUN_00428210)" },
+];
+
+pub struct Site {
+    pub va: u32,
+    pub orig: &'static str,
+    pub hex: &'static str,
+}
+
+/// The five places that turn the menu index into width/height now read the table.
+/// Each block is rewritten in place (same length, NOP padded).
+pub const SITES: [Site; 5] = [
+    Site { va: 0x44a76d, orig: "8a411f84c075", hex: "0fb6411f3b05fccb71007316ff34c500cc71008f44244cff34c504cc71008f442450909090909090909090909090909090909090909090909090909090909090909090" },
+    Site { va: 0x453d56, orig: "3bf37512", hex: "3b35fccb71007316ff34f500cc71008f442418ff34f504cc71008f44241c909090909090909090909090909090909090909090909090909090909090909090909090" },
+    Site { va: 0x45997b, orig: "8a411f487427", hex: "0fb6411f3b05fccb71007316ff34c500cc71008f44243cff34c504cc71008f442440909090909090909090909090909090909090909090909090909090" },
+    Site { va: 0x4869e7, orig: "85c07512", hex: "3b05fccb71007316ff34c500cc71008f442448ff34c504cc71008f44244c9090909090909090909090909090909090909090909090909090909090909090909090" },
+    Site { va: 0x48a9fb, orig: "3bc37512", hex: "3b05fccb71007316ff34c500cc71008f442424ff34c504cc71008f442428909090909090909090909090909090909090909090909090909090909090909090909090" },
+];
+
+pub struct Small {
+    pub va: u32,
+    pub orig: &'static str,
+    pub new: &'static str,
+    pub what: &'static str,
+}
+
+/// Every width other than 800 takes the large (1280) layout, which the new code
+/// fits to the real size.
+pub const SMALL_PATCHES: [Small; 17] = [
+    Small { va: 0x4506b0, orig: "3d00040000", new: "3dffffffff", what: "FUN_00450620: sin diseño 1024" },
+    Small { va: 0x4506c0, orig: "0f85ff010000", new: "909090909090", what: "FUN_00450620: diseño grande para cualquier ancho" },
+    Small { va: 0x450bd5, orig: "3d00040000", new: "3dffffffff", what: "FUN_00450bc0: sin diseño 1024" },
+    Small { va: 0x450be1, orig: "7545", new: "9090", what: "FUN_00450bc0: diseño grande para cualquier ancho" },
+    Small { va: 0x450ddb, orig: "2d00040000", new: "2dffffffff", what: "FUN_00450bc0: margen de 14 px" },
+    Small { va: 0x42838b, orig: "7411", new: "eb11", what: "FUN_00428260: gráfico del diseño grande" },
+    Small { va: 0x485a7c, orig: "78026a00", new: "80cc7100", what: "FUN_004854d0: tabla de textos nueva" },
+    // sea chart: its two scroll limits read the background size through chartsize
+    // (0x71cac3), which caps it at the map's 2400 x 1800 even when the texture carries
+    // a black margin for wide screens
+    Small { va: 0x4751f8, orig: "e883b3f9ff", new: "e8c6782a00", what: "carta de navegación: límite de desplazamiento (FUN_00475xxx)" },
+    Small { va: 0x4760e7, orig: "e894a4f9ff", new: "e8d7692a00", what: "carta de navegación: límite al centrar (0x4760a0)" },
+    // M key: in the game screen it toggles the interactive sea chart (as clicking the sea
+    // minimap does); in the full-screen map it closes it like F12 (mkey_close)
+    Small { va: 0x44b0ea, orig: "a02b276e00", new: "e9071a2d00", what: "tecla M abre o cierra la carta de navegación (como el minimapa, 0x493d77)" },
+    Small { va: 0x428a43, orig: "a02b276e00", new: "e91f412f00", what: "tecla M cierra el mapa a pantalla completa (como F12)" },
+    // full-screen map: the three places that turn world coordinates into screen ones
+    // now add the centring offsets that scaleset stores (0x71cbc0..0x71cbd8)
+    Small { va: 0x428db0, orig: "dc05d8d46600", new: "dc05c0cb7100", what: "FUN_00428260: x + desplazamiento (barcos)" },
+    Small { va: 0x428de4, orig: "dc05d8d46600", new: "dc05c8cb7100", what: "FUN_00428260: y + desplazamiento (barcos)" },
+    Small { va: 0x428e24, orig: "dc05d8d46600", new: "dc05c0cb7100", what: "FUN_00428260: x + desplazamiento (marcas)" },
+    Small { va: 0x428e59, orig: "dc05d8d46600", new: "dc05c8cb7100", what: "FUN_00428260: y + desplazamiento (marcas)" },
+    Small { va: 0x4284e6, orig: "dd5c2434dd442434", new: "dc05d8cb71009090", what: "FUN_00428260: y + desplazamiento (ciudades)" },
+    Small { va: 0x428500, orig: "dd5c2438dd442438", new: "dc05d0cb71009090", what: "FUN_00428260: x + desplazamiento (ciudades)" },
+];
+
+/// Main menu at the chosen resolution (asm/menu.S, assembled at 0x71d000 in the 0x1000
+/// bytes the mod adds to the end of .rsrc): setmode +0x0 (entry of FUN_004117a0),
+/// present +0x1ae (the offscreen -> back buffer copy at 0x40d6e1), mouse +0x328
+/// (OnMouseMove, 0x415a90). Data: DDBLTFX at 0x71d800, our surface at 0x71d900,
+/// DDSURFACEDESC at 0x71d980.
+pub const MENU_VA: u32 = 0x71d000;
+pub const MENU_HEX: &str = include_str!("../asm/menu.hex");
+
+pub struct MenuHook {
+    pub va: u32,
+    pub to: u32,
+    pub op: u8,
+    pub orig: &'static str,
+    pub what: &'static str,
+}
+
+pub const MENU_HOOKS: [MenuHook; 3] = [
+    MenuHook { va: 0x4117a0, to: 0x0, op: 0xe9, orig: "a1b0276e00", what: "menú principal: el modo 800x600 pasa a la resolución elegida (FUN_004117a0)" },
+    MenuHook { va: 0x40d6e1, to: 0x1ae, op: 0xe8, orig: "e85a230000", what: "menú principal: la imagen de 800x600 se amplía y centra en pantalla (0x40d6e1)" },
+    MenuHook { va: 0x415a90, to: 0x328, op: 0xe9, orig: "a1d0276e00", what: "menú principal: el ratón se traduce al menú ampliado (OnMouseMove)" },
+];
+pub const RSRC_GROW: u32 = 0x1000;
+pub const FILE_SIZE_113: usize = 0x2d4000;
+pub const RESIZE_HOOK_VA: u32 = 0x4506c6; // start of the large-layout branch (mov eax,[esi+0xa90])
+pub const RESIZE_HOOK_ORIG: &str = "8b86900a0000";
+
+// ---------------------------------------------------------------- small helpers
+
+pub fn hex(s: &str) -> Vec<u8> {
+    let s = s.trim();
+    (0..s.len() / 2)
+        .map(|i| u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).unwrap_or(0))
+        .collect()
+}
+
+fn u32_at(d: &[u8], o: usize) -> u32 {
+    if o + 4 > d.len() {
+        return 0;
+    }
+    u32::from_le_bytes([d[o], d[o + 1], d[o + 2], d[o + 3]])
+}
+
+fn i32_at(d: &[u8], o: usize) -> i32 {
+    u32_at(d, o) as i32
+}
+
+fn u16_at(d: &[u8], o: usize) -> u16 {
+    if o + 2 > d.len() {
+        return 0;
+    }
+    u16::from_le_bytes([d[o], d[o + 1]])
+}
+
+fn set_u32(d: &mut [u8], o: usize, v: u32) {
+    d[o..o + 4].copy_from_slice(&v.to_le_bytes());
+}
+
+fn set_i32(d: &mut [u8], o: usize, v: i32) {
+    set_u32(d, o, v as u32);
+}
+
+/// Bytes as text the way the game's own files are compared: one char per byte, up to
+/// the first zero.
+fn ascii(b: &[u8]) -> String {
+    b.iter().take_while(|&&c| c != 0).map(|&c| c as char).collect()
+}
+
+/// Strips whitespace and control characters at both ends.
+fn strip(s: &str) -> &str {
+    s.trim_matches(|c: char| (c as u32) <= 32)
+}
+
+/// Leading integer of a string (0 when there is none).
+fn to_int(s: &str) -> i64 {
+    let s = strip(s);
+    let mut end = 0;
+    for (i, c) in s.char_indices() {
+        if c.is_ascii_digit() || (i == 0 && (c == '-' || c == '+')) {
+            end = i + c.len_utf8();
+        } else {
+            break;
+        }
+    }
+    s[..end].parse().unwrap_or(0)
+}
+
+pub fn validate(entries: &[Res]) -> String {
+    if entries.len() < 2 {
+        return "Elige al menos una resolución además de 800 x 600.".into();
+    }
+    if entries.len() > MAX_ENTRIES {
+        return format!("Caben como mucho {} resoluciones en el menú.", MAX_ENTRIES);
+    }
+    if entries[0] != r(800, 600) {
+        return "La primera resolución debe ser 800 x 600.".into();
+    }
+    for e in &entries[1..] {
+        if e.w < MIN_W || e.h < MIN_H {
+            return format!("La resolución mínima es {}x{}.", MIN_W, MIN_H);
+        }
+        if e.w > MAX_W || e.h > MAX_H {
+            return format!("La resolución máxima es {}x{}.", MAX_W, MAX_H);
+        }
+    }
+    String::new()
+}
+
+pub fn menu_label(w: u32, h: u32) -> String {
+    let s = format!("{} x {}", w, h);
+    if s.chars().count() > LABEL_ROOM - 1 {
+        return format!("{}x{}", w, h);
+    }
+    s
+}
+
+pub fn menu_labels(entries: &[Res]) -> Vec<String> {
+    entries.iter().map(|e| menu_label(e.w, e.h)).collect()
+}
+
+/// Sorted, without duplicates, 800 x 600 first.
+pub fn normalize(entries: &[Res]) -> Vec<Res> {
+    let mut rest: Vec<Res> = Vec::new();
+    for e in entries {
+        if *e == r(800, 600) || rest.contains(e) {
+            continue;
+        }
+        rest.push(*e);
+    }
+    rest.sort();
+    let mut out = vec![r(800, 600)];
+    out.extend(rest);
+    out
+}
+
+pub fn largest(entries: &[Res]) -> (u32, u32) {
+    let mut m = (1280, 1024);
+    for e in entries.iter().skip(1) {
+        m.0 = m.0.max(e.w);
+        m.1 = m.1.max(e.h);
+    }
+    m
+}
+
+pub fn sha256(data: &[u8]) -> String {
+    let d = Sha256::digest(data);
+    d.iter().map(|b| format!("{:02x}", b)).collect()
+}
+
+pub fn foff(va: u32) -> Option<usize> {
+    if (0x401000..0x66b000).contains(&va) {
+        return Some((va - 0x400000) as usize);
+    }
+    if va >= RSRC_VA && va < RSRC_VA + 0x8000 {
+        return Some((va - RSRC_VA + RSRC_RAW) as usize);
+    }
+    None
+}
+
+fn bytes_at(d: &[u8], va: u32, n: usize) -> &[u8] {
+    match foff(va) {
+        Some(o) if o < d.len() => &d[o..(o + n).min(d.len())],
+        _ => &[],
+    }
+}
+
+fn put(d: &mut [u8], va: u32, b: &[u8]) {
+    let o = foff(va).expect("address outside the program");
+    d[o..o + b.len()].copy_from_slice(b);
+}
+
+fn jmp(from_va: u32, to_va: u32) -> Vec<u8> {
+    let mut b = vec![0xe9];
+    b.extend_from_slice(&((to_va as i64 - (from_va as i64 + 5)) as i32).to_le_bytes());
+    b
+}
+
+fn section_header(d: &[u8], name: &str) -> Option<usize> {
+    let pe = u32_at(d, 0x3c) as usize;
+    let count = u16_at(d, pe + 6) as usize;
+    let opt = u16_at(d, pe + 20) as usize;
+    for i in 0..count {
+        let sh = pe + 24 + opt + i * 40;
+        if sh + name.len() <= d.len() && ascii(&d[sh..sh + name.len()]) == name {
+            return Some(sh);
+        }
+    }
+    None
+}
+
+// ---------------------------------------------------------------- the program
+
+pub struct Patched {
+    pub data: Vec<u8>,
+    pub changes: Vec<String>,
+}
+
+/// Patches a copy of the program.
+pub fn patch_exe(src: &[u8], entries: &[Res]) -> Result<Patched, String> {
+    let bad = validate(entries);
+    if !bad.is_empty() {
+        return Err(bad);
+    }
+    let mut d = src.to_vec();
+    if d.len() != FILE_SIZE_113 {
+        return Err(format!("Este archivo no tiene el tamaño de Patrician3.exe 1.13 ({} bytes).", d.len()));
+    }
+    // every place must still hold the original code
+    let mut checks: Vec<(u32, &str, String)> = Vec::new();
+    for h in &HOOKS {
+        checks.push((h.va, h.orig, h.what.to_string()));
+    }
+    for s in &SITES {
+        checks.push((s.va, s.orig, format!("resolución de la casilla (0x{:x})", s.va)));
+    }
+    for p in &SMALL_PATCHES {
+        checks.push((p.va, p.orig, p.what.to_string()));
+    }
+    checks.push((RESIZE_HOOK_VA, RESIZE_HOOK_ORIG, "rama del diseño grande".to_string()));
+    for h in &MENU_HOOKS {
+        checks.push((h.va, h.orig, h.what.to_string()));
+    }
+    for (va, orig, what) in &checks {
+        let want = hex(orig);
+        if bytes_at(&d, *va, want.len()) != want.as_slice() {
+            return Err(format!(
+                "No reconozco este Patrician3.exe (en 0x{:x}: {}). ¿Es la versión 1.13 de FX sin modificar?",
+                va, what
+            ));
+        }
+    }
+    if bytes_at(&d, 0x71c840, 0x7c0).iter().any(|&b| b != 0) {
+        return Err("El hueco libre al final de .rsrc no está vacío (¿ya tiene otro mod?).".into());
+    }
+    let sh = section_header(&d, ".rsrc").ok_or_else(|| "No encuentro la sección .rsrc.".to_string())?;
+    let mut changes: Vec<String> = Vec::new();
+
+    // 0) .rsrc grows by 0x1000 bytes (zeros) for the main-menu code
+    d.resize(d.len() + RSRC_GROW as usize, 0);
+    // 1) new code
+    put(&mut d, CAVE_VA, &hex(CAVE_HEX));
+    put(&mut d, MENU_VA, &hex(MENU_HEX));
+    let mut fx = vec![0u8; 100];
+    set_u32(&mut fx, 0, 100); // DDBLTFX.dwSize; fill colour 0 = black
+    put(&mut d, 0x71d800, &fx);
+    let mut desc = vec![0u8; 108];
+    set_u32(&mut desc, 0, 108); // DDSURFACEDESC.dwSize
+    set_u32(&mut desc, 4, 7); // DDSD_CAPS | DDSD_HEIGHT | DDSD_WIDTH
+    set_u32(&mut desc, 8, 600);
+    set_u32(&mut desc, 12, 800);
+    set_u32(&mut desc, 104, 0x40); // DDSCAPS_OFFSCREENPLAIN
+    put(&mut d, 0x71d980, &desc);
+    for h in &MENU_HOOKS {
+        let mut j = jmp(h.va, MENU_VA + h.to);
+        j[0] = h.op;
+        put(&mut d, h.va, &j);
+        changes.push(h.what.to_string());
+    }
+    changes.push("código nuevo del menú, del marco y del mapa (772 bytes en 0x71c880)".into());
+    // 2) hooks
+    for h in &HOOKS {
+        put(&mut d, h.va, &jmp(h.va, CAVE_VA + h.to));
+        changes.push(h.what.to_string());
+    }
+    let mut hook = jmp(RESIZE_HOOK_VA, CAVE_VA + 0xd3);
+    hook.push(0x90);
+    put(&mut d, RESIZE_HOOK_VA, &hook);
+    changes.push("recolocar barra y panel al tamaño real (0x4506c6)".into());
+    // 3) table lookups and layout
+    for s in &SITES {
+        put(&mut d, s.va, &hex(s.hex));
+    }
+    changes.push("los 5 sitios que aplican la resolución leen la tabla nueva".into());
+    for p in &SMALL_PATCHES {
+        put(&mut d, p.va, &hex(p.new));
+        changes.push(p.what.to_string());
+    }
+    // 4) data
+    put(&mut d, N_VA, &(entries.len() as u32).to_le_bytes());
+    for (i, e) in entries.iter().enumerate() {
+        let i = i as u32;
+        let mut wh = e.w.to_le_bytes().to_vec();
+        wh.extend_from_slice(&e.h.to_le_bytes());
+        put(&mut d, TBL_VA + i * 8, &wh);
+        let mut lb = menu_label(e.w, e.h).into_bytes();
+        lb.resize(LABEL_ROOM, 0);
+        put(&mut d, LBLSTR_VA + i * LABEL_ROOM as u32, &lb);
+        put(&mut d, LBLPTR_VA + i * 4, &(LBLSTR_VA + i * LABEL_ROOM as u32).to_le_bytes());
+    }
+    changes.push(format!(
+        "menú con {} resoluciones: {}",
+        entries.len(),
+        menu_labels(entries).join(", ")
+    ));
+    // 5) .rsrc: whole tail loaded, readable + executable
+    set_u32(&mut d, sh + 8, 0x7000 + RSRC_GROW); // VirtualSize
+    set_u32(&mut d, sh + 16, 0x7000 + RSRC_GROW); // SizeOfRawData
+    let ch = u32_at(&d, sh + 36) | 0xA0000020;
+    set_u32(&mut d, sh + 36, ch);
+    let pe = u32_at(&d, 0x3c) as usize;
+    set_u32(&mut d, pe + 24 + 56, 0x31d000 + RSRC_GROW); // SizeOfImage
+    Ok(Patched { data: d, changes })
+}
+
+pub struct Verified {
+    pub ok: bool,
+    pub count: u32,
+    pub labels: Vec<String>,
+    pub hooks: usize,
+    pub menu: bool,
+}
+
+/// Reads a patched program back on its own terms.
+pub fn verify_exe(d: &[u8], entries: &[Res]) -> Verified {
+    let mut out = Verified { ok: false, count: 0, labels: vec![], hooks: 0, menu: false };
+    if d.len() < (RSRC_RAW + 0x8000) as usize {
+        return out;
+    }
+    out.count = u32_at(bytes_at(d, N_VA, 4), 0);
+    let mut sizes_ok = true;
+    for i in 0..(out.count as usize).min(MAX_ENTRIES + 1) {
+        let wh = bytes_at(d, TBL_VA + i as u32 * 8, 8);
+        out.labels.push(ascii(bytes_at(d, LBLSTR_VA + (i * LABEL_ROOM) as u32, LABEL_ROOM)));
+        if i < entries.len() && (u32_at(wh, 0) != entries[i].w || u32_at(wh, 4) != entries[i].h) {
+            sizes_ok = false;
+        }
+    }
+    out.hooks = HOOKS
+        .iter()
+        .filter(|h| bytes_at(d, h.va, 5) == jmp(h.va, CAVE_VA + h.to).as_slice())
+        .count();
+    let menu_hex = hex(MENU_HEX);
+    let mut menu_ok = bytes_at(d, MENU_VA, menu_hex.len()) == menu_hex.as_slice();
+    for h in &MENU_HOOKS {
+        let mut j = jmp(h.va, MENU_VA + h.to);
+        j[0] = h.op;
+        if bytes_at(d, h.va, 5) != j.as_slice() {
+            menu_ok = false;
+        }
+    }
+    out.menu = menu_ok;
+    let cave_hex = hex(CAVE_HEX);
+    let cave_ok = bytes_at(d, CAVE_VA, cave_hex.len()) == cave_hex.as_slice();
+    out.ok = cave_ok
+        && menu_ok
+        && sizes_ok
+        && out.hooks == HOOKS.len()
+        && out.count as usize == entries.len()
+        && out.labels == menu_labels(entries);
+    out
+}
+
+// ---------------------------------------------------------------- INI files
+
+/// The sea chart (FUN_00471780) copies its 2400 x 1800 background 1:1 into a view of
+/// (width − 284) x (height − 42); a bigger view used to repeat the map. The texture
+/// gets a black margin up to the biggest view in the list.
+pub const CHART_W: u32 = 2400;
+pub const CHART_H: u32 = 1800;
+pub const CHART_TOP: u32 = 42;
+
+pub fn chart_size(entries: &[Res]) -> (u32, u32) {
+    let m = largest(entries);
+    (CHART_W.max(m.0 - SIDE_PANEL_W), CHART_H.max(m.1 - CHART_TOP))
+}
+
+pub struct BmpInfo {
+    pub pix: usize,
+    pub w: i32,
+    pub h: i32,
+    pub bpp: u16,
+    pub comp: u32,
+}
+
+pub fn bmp_info(d: &[u8]) -> Option<BmpInfo> {
+    if d.len() < 54 || d[0] != 0x42 || d[1] != 0x4d {
+        return None;
+    }
+    Some(BmpInfo { pix: u32_at(d, 10) as usize, w: i32_at(d, 18), h: i32_at(d, 22), bpp: u16_at(d, 28), comp: u32_at(d, 30) })
+}
+
+/// The palette entry with the darkest colour.
+fn darkest(d: &[u8], pix: usize) -> u8 {
+    let mut black = 0usize;
+    let mut best = 1u32 << 30;
+    for i in 0..pix.saturating_sub(54) / 4 {
+        let sum = d[54 + i * 4] as u32 + d[55 + i * 4] as u32 + d[56 + i * 4] as u32;
+        if sum < best {
+            best = sum;
+            black = i;
+        }
+    }
+    black as u8
+}
+
+fn finish_bmp(d: &[u8], pix: usize, body: Vec<u8>, nw: u32, nh_signed: i32) -> Vec<u8> {
+    let mut header = d[..pix].to_vec();
+    let total = (header.len() + body.len()) as u32;
+    set_u32(&mut header, 2, total);
+    set_i32(&mut header, 18, nw as i32);
+    set_i32(&mut header, 22, nh_signed);
+    set_u32(&mut header, 34, body.len() as u32);
+    header.extend_from_slice(&body);
+    header
+}
+
+fn bmp8(d: &[u8]) -> Option<BmpInfo> {
+    let bi = bmp_info(d)?;
+    if bi.bpp != 8 || bi.comp != 0 || bi.pix > d.len() {
+        return None;
+    }
+    Some(bi)
+}
+
+/// The chart image with the margin: the original pixels at the top-left, the palette's
+/// darkest colour everywhere else.
+pub fn chart_pad(d: &[u8], nw: u32, nh: u32) -> Vec<u8> {
+    let Some(bi) = bmp8(d) else { return vec![] };
+    let w = bi.w as usize;
+    let h = bi.h.unsigned_abs() as usize;
+    let (nw_, nh_) = (nw as usize, nh as usize);
+    let stride = (w + 3) & !3;
+    let nstride = (nw_ + 3) & !3;
+    let black = darkest(d, bi.pix);
+    let top_down = bi.h < 0;
+    let mut body = vec![black; nstride * nh_];
+    for row in 0..h.min(nh_) {
+        let srow = bi.pix + (if top_down { row } else { h - 1 - row }) * stride;
+        let drow = (if top_down { row } else { nh_ - 1 - row }) * nstride;
+        let n = w.min(nw_);
+        body[drow..drow + n].copy_from_slice(&d[srow..srow + n]);
+    }
+    finish_bmp(d, bi.pix, body, nw, if top_down { -(nh as i32) } else { nh as i32 })
+}
+
+/// INI rules: [(section, [(key, value)])] in the order they are applied.
+pub type Rules = Vec<(String, Vec<(String, String)>)>;
+
+/// The large layout's files are sized for the largest resolution; the new code
+/// trims the bar and panel to the real size while the game runs.
+pub fn ini_rules(entries: &[Res]) -> Vec<(&'static str, Rules)> {
+    let m = largest(entries);
+    let bw = m.0 - SIDE_PANEL_W;
+    let ph = m.1 - TOP_ROWS;
+    let cs = chart_size(entries);
+    let sec = |name: &str, kv: &[(&str, String)]| {
+        (name.to_string(), kv.iter().map(|(k, v)| (k.to_string(), v.clone())).collect::<Vec<_>>())
+    };
+    vec![
+        // [SCREEN2]/[ANIM2]/[TEX30024] keep the game's own 1280 x 1024 values: the new
+        // code gives every resolution its own map section (see map_* below).
+        ("accelMap.ini", vec![
+            sec("SCREEN2", &[("Size", "1280 1024".into())]),
+            sec("ANIM2", &[("Frame0", "30024 0 0 0 0 1280 1024 0".into())]),
+        ]),
+        ("textures.ini", vec![
+            sec("TEX9", &[("TextureFile", "images/HauptscreenE1280.bmp".into()), ("OffsetNSize0", format!("0 0 {} {}", SIDE_PANEL_W, ph))]),
+            sec("TEX11", &[("TextureFile", "images/HauptscreenA1280.bmp".into()), ("OffsetNSize0", format!("0 0 {} {}", bw, BAR_H))]),
+            sec("TEX30024", &[("TextureFile", "images/Vollansichtskarte1280.bmp".into()), ("OffsetNSize0", "0 0 1280 1024".into())]),
+            // sea chart background: the 2400 x 1800 map with a black margin to the right
+            // and below, as big as the widest/tallest chart view in the list
+            sec("TEX16036", &[("TextureFile", "images/Vollansichtskarte.bmp".into()), ("OffsetNSize0", format!("0 0 {} {}", cs.0, cs.1))]),
+        ]),
+        ("screenGame.ini", vec![
+            sec("ANIM42", &[("Frame0", format!("11 0 0 0 0 {} {} 0", bw, BAR_H))]),
+            sec("ANIM44", &[("Frame0", format!("9 0 0 0 0 {} {} 0", SIDE_PANEL_W, ph)), ("Pos", format!("{} {}", bw, TOP_ROWS))]),
+        ]),
+    ]
+}
+
+// ---------------------------------------------------------------- full-screen map
+// The full-screen sea chart is accelMap.ini's screen: its Size sets where the towns
+// are drawn and clicked, and its ANIM frame draws the texture 1:1 (cropped, never
+// scaled). So each resolution gets a section of its own, [SCREEN3+i]/[ANIM3+i], with
+// a texture [TEX30100+i] of exactly that size; the new code (mapsec, hooked at
+// 0x450757) loads the section that matches the current width/height.
+pub const MAP_SECTION_BASE: usize = 3;
+pub const MAP_TEX_BASE: usize = 30100;
+
+pub fn map_image_name(w: u32, h: u32) -> String {
+    format!("Vollansichtskarte_{}x{}.bmp", w, h)
+}
+
+pub fn map_accel_block(entries: &[Res]) -> String {
+    let mut t = String::new();
+    for (i, e) in entries.iter().enumerate().skip(1) {
+        let k = MAP_SECTION_BASE + i;
+        t += &format!("\r\n[SCREEN{k}]\r\nCount=0\r\nSize={} {}\r\nType=normal\r\nAnimBGID={k}\r\nFontID=2\r\n", e.w, e.h);
+        t += &format!(
+            "\r\n[ANIM{k}]\r\nCount=1\r\nFrameCount0=1\r\nFrame0={} 0 0 0 0 {} {} 0\r\nTimerCount=1\r\nTimers=./scripts/accelMap.ini\r\nTimerIDs=0\r\n",
+            MAP_TEX_BASE + i, e.w, e.h
+        );
+    }
+    t
+}
+
+pub fn map_texture_block(entries: &[Res]) -> String {
+    let mut t = String::new();
+    for (i, e) in entries.iter().enumerate().skip(1) {
+        t += &format!(
+            "\r\n[TEX{}]\r\nTextureFile=images/{}\r\nUseAlpha=false\r\nCount=1\r\nOffsetNSize0=0 0 {} {}\r\n",
+            MAP_TEX_BASE + i, map_image_name(e.w, e.h), e.w, e.h
+        );
+    }
+    t
+}
+
+/// Appends text after the file's last line, keeping CRLF.
+pub fn append_ini(src: &[u8], block: &str) -> Vec<u8> {
+    let mut n = src.len();
+    while n > 0 && (src[n - 1] == 10 || src[n - 1] == 13) {
+        n -= 1;
+    }
+    let mut out = src[..n].to_vec();
+    out.extend_from_slice(format!("\r\n{}", block).as_bytes());
+    out
+}
+
+/// Splits raw bytes into lines: (body without CR, had CR, had LF).
+fn lines(src: &[u8]) -> Vec<(&[u8], bool, bool)> {
+    let mut v = Vec::new();
+    let n = src.len();
+    let mut start = 0;
+    while start < n {
+        let mut end = start;
+        while end < n && src[end] != 10 {
+            end += 1;
+        }
+        let line = &src[start..end];
+        let has_cr = !line.is_empty() && line[line.len() - 1] == 13;
+        let body = if has_cr { &line[..line.len() - 1] } else { line };
+        v.push((body, has_cr, end < n));
+        start = end + 1;
+    }
+    v
+}
+
+fn section_of(t: &str) -> Option<String> {
+    if t.len() >= 2 && t.starts_with('[') && t.ends_with(']') {
+        Some(t[1..t.len() - 1].to_string())
+    } else {
+        None
+    }
+}
+
+/// scrollmaps.ini [TEXLIST30000] lists the textures the sea chart loads: the map
+/// textures are added to it (Count and IDs). None when either line is missing.
+pub fn edit_scrollmaps(src: &[u8], entries: &[Res]) -> Option<Vec<u8>> {
+    let mut section = String::new();
+    let (mut count_done, mut ids_done) = (false, false);
+    let extra: Vec<String> = (1..entries.len()).map(|i| (MAP_TEX_BASE + i).to_string()).collect();
+    let mut out = Vec::new();
+    for (body, has_cr, has_lf) in lines(src) {
+        let raw = ascii(body);
+        let t = strip(&raw);
+        let mut new_body: Vec<u8> = body.to_vec();
+        if let Some(s) = section_of(t) {
+            section = s;
+        } else if section == "TEXLIST30000" && t.starts_with("Count=") {
+            new_body = format!("Count={}", to_int(&t[6..]) + extra.len() as i64).into_bytes();
+            count_done = true;
+        } else if section == "TEXLIST30000" && t.starts_with("IDs=") {
+            let mut ids: Vec<String> = t[4..].split(' ').filter(|x| !x.is_empty()).map(String::from).collect();
+            for x in &extra {
+                if !ids.contains(x) {
+                    ids.push(x.clone());
+                }
+            }
+            new_body = format!("IDs={}", ids.join(" ")).into_bytes();
+            ids_done = true;
+        }
+        out.extend_from_slice(&new_body);
+        if has_cr {
+            out.push(13);
+        }
+        if has_lf {
+            out.push(10);
+        }
+    }
+    if count_done && ids_done {
+        Some(out)
+    } else {
+        None
+    }
+}
+
+pub struct IniEdit {
+    pub data: Vec<u8>,
+    pub changed: usize,
+    pub missing: Vec<String>,
+}
+
+/// Works on raw bytes so the files' own Latin-1 characters and line ends stay.
+pub fn edit_ini(src: &[u8], rules: &Rules) -> IniEdit {
+    let mut out = Vec::new();
+    let mut section = String::new();
+    let mut done: Vec<String> = Vec::new();
+    let mut changed = 0;
+    for (body, has_cr, has_lf) in lines(src) {
+        let raw = ascii(body);
+        let text = strip(&raw);
+        let mut replaced = false;
+        if let Some(s) = section_of(text) {
+            section = s;
+        } else if let Some(eq) = text.find('=').filter(|&p| p > 0) {
+            if let Some((_, sec)) = rules.iter().find(|(s, _)| *s == section) {
+                let key = strip(&text[..eq]);
+                if let Some((_, v)) = sec.iter().find(|(k, _)| k == key) {
+                    out.extend_from_slice(format!("{}={}", key, v).as_bytes());
+                    replaced = true;
+                    changed += 1;
+                    done.push(format!("{}/{}", section, key));
+                }
+            }
+        }
+        if !replaced {
+            out.extend_from_slice(body);
+        }
+        if has_cr {
+            out.push(13);
+        }
+        if has_lf {
+            out.push(10);
+        }
+    }
+    let mut missing = Vec::new();
+    for (s, kv) in rules {
+        for (k, _) in kv {
+            if !done.contains(&format!("{}/{}", s, k)) {
+                missing.push(format!("[{}] {}", s, k));
+            }
+        }
+    }
+    IniEdit { data: out, changed, missing }
+}
+
+pub fn ini_value(text: &str, section: &str, key: &str) -> String {
+    let mut cur = String::new();
+    let prefix = format!("{}=", key);
+    for raw in text.split('\n') {
+        let line = strip(raw);
+        if let Some(s) = section_of(line) {
+            cur = s;
+        } else if cur == section && line.starts_with(&prefix) {
+            return line[prefix.len()..].to_string();
+        }
+    }
+    String::new()
+}
+
+// ---------------------------------------------------------------- 8-bit BMP
+
+/// The full-screen map for one resolution: a W x H canvas in the palette's darkest
+/// colour with the 2400 x 1800 map scaled uniformly (s = min(W/2400, H/1800)) and
+/// centred, the same placement scaleset (0x71ca24) gives the towns.
+pub fn map_canvas(d: &[u8], nw: u32, nh: u32) -> Vec<u8> {
+    let Some(bi) = bmp8(d) else { return vec![] };
+    let w = bi.w as i64;
+    let h = bi.h.unsigned_abs() as i64;
+    let (nwi, nhi) = (nw as i64, nh as i64);
+    let stride = ((w + 3) & !3) as usize;
+    let nstride = ((nwi + 3) & !3) as usize;
+    let black = darkest(d, bi.pix);
+    let s = (nw as f64 / 2400.0).min(nh as f64 / 1800.0);
+    let mut mw = (2400.0 * s + 0.5) as i64;
+    let mut mh = (1800.0 * s + 0.5) as i64;
+    let ox = ((nw as f64 - 2400.0 * s) / 2.0 + 0.5) as i64;
+    let oy = ((nh as f64 - 1800.0 * s) / 2.0 + 0.5) as i64;
+    mw = mw.min(nwi - ox);
+    mh = mh.min(nhi - oy);
+    let mut body = vec![black; nstride * nhi as usize];
+    let xmap: Vec<usize> = (0..mw).map(|c| (w - 1).min(c * w / mw) as usize).collect();
+    let top_down = bi.h < 0;
+    for row in 0..mh {
+        let sy = (h - 1).min(row * h / mh); // source row counted from the top
+        let srow = bi.pix + (if top_down { sy } else { h - 1 - sy }) as usize * stride;
+        let dy = oy + row;
+        let drow = (if top_down { dy } else { nhi - 1 - dy }) as usize * nstride + ox as usize;
+        for (c, &x) in xmap.iter().enumerate() {
+            body[drow + c] = d[srow + x];
+        }
+    }
+    finish_bmp(d, bi.pix, body, nw, if top_down { -(nh as i32) } else { nh as i32 })
+}
+
+/// Resizes an uncompressed 8-bit (palette) BMP, keeping its palette exactly.
+/// Stretch: nearest neighbour. Bar: keep `cap` columns at each end, repeat the middle.
+pub fn resize_bmp8(d: &[u8], nw: u32, nh: u32, bar: bool, cap: u32) -> Vec<u8> {
+    let Some(bi) = bmp8(d) else { return vec![] };
+    let w = bi.w as i64;
+    let h = bi.h.unsigned_abs() as i64;
+    let (nwi, nhi, cap) = (nw as i64, nh as i64, cap as i64);
+    let stride = ((w + 3) & !3) as usize;
+    let nstride = ((nwi + 3) & !3) as usize;
+    let xmap: Vec<usize> = (0..nwi)
+        .map(|x| {
+            (if bar && w > cap * 2 {
+                if x < cap {
+                    x
+                } else if x >= nwi - cap {
+                    w - (nwi - x)
+                } else {
+                    cap + (x - cap) % (w - cap * 2)
+                }
+            } else {
+                (w - 1).min(x * w / nwi)
+            }) as usize
+        })
+        .collect();
+    let mut body = vec![0u8; nstride * nhi as usize];
+    for y in 0..nhi {
+        let srow = bi.pix + (h - 1).min(y * h / nhi) as usize * stride;
+        let drow = y as usize * nstride;
+        for (x, &sx) in xmap.iter().enumerate() {
+            body[drow + x] = d[srow + sx];
+        }
+    }
+    finish_bmp(d, bi.pix, body, nw, if bi.h > 0 { nh as i32 } else { -(nh as i32) })
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum ImgMode {
+    Bar,
+    Stretch,
+    Copy,
+    Pad,
+    Canvas,
+}
+
+pub struct ImageRule {
+    pub src: &'static str,
+    pub file: String,
+    pub w: u32,
+    pub h: u32,
+    pub mode: ImgMode,
+}
+
+pub fn image_rules(entries: &[Res]) -> Vec<ImageRule> {
+    let m = largest(entries);
+    let cs = chart_size(entries);
+    let mut out = vec![
+        // top bar
+        ImageRule { src: "HauptscreenA1280.bmp", file: "HauptscreenA1280.bmp".into(), w: m.0 - SIDE_PANEL_W, h: BAR_H, mode: ImgMode::Bar },
+        // lower-right panel
+        ImageRule { src: "HauptscreenE1280.bmp", file: "HauptscreenE1280.bmp".into(), w: SIDE_PANEL_W, h: m.1 - TOP_ROWS, mode: ImgMode::Stretch },
+        // the game's own map, back at its original size (an older version of the mod enlarged it)
+        ImageRule { src: "Vollansichtskarte1280.bmp", file: "Vollansichtskarte1280.bmp".into(), w: 0, h: 0, mode: ImgMode::Copy },
+        // sea chart with a black margin
+        ImageRule { src: "Vollansichtskarte.bmp", file: "Vollansichtskarte.bmp".into(), w: cs.0, h: cs.1, mode: ImgMode::Pad },
+    ];
+    // one full-screen map per resolution: the original map, uniformly scaled and centred on black
+    for e in entries.iter().skip(1) {
+        out.push(ImageRule { src: "Vollansichtskarte.bmp", file: map_image_name(e.w, e.h), w: e.w, h: e.h, mode: ImgMode::Canvas });
+    }
+    out
+}
+
+// ---------------------------------------------------------------- registry
+
+/// FUN_004299c0 reads HKLM\SOFTWARE\Ascaron\Patrizier 2 (UNTESTED / OK / INAVAILABLE).
+/// The new menu code no longer depends on it for resolutions, but the colour depth
+/// rows still do, so the file marks every mode OK (plain and WOW6432Node keys).
+pub const REG_KEYS: [&str; 2] = [
+    "HKEY_LOCAL_MACHINE\\SOFTWARE\\Ascaron\\Patrizier 2",
+    "HKEY_LOCAL_MACHINE\\SOFTWARE\\WOW6432Node\\Ascaron\\Patrizier 2",
+];
+pub const REG_MODES: [&str; 6] = ["800x600x16", "1024x768x16", "1280x1024x16", "800x600x32", "1024x768x32", "1280x1024x32"];
+
+pub fn registry_file() -> Vec<u8> {
+    let mut lines: Vec<String> = vec!["Windows Registry Editor Version 5.00".into(), String::new()];
+    for k in REG_KEYS {
+        lines.push(format!("[{}]", k));
+        for m in REG_MODES {
+            lines.push(format!("\"{}\"=\"OK\"", m));
+        }
+        lines.push(String::new());
+    }
+    lines.join("\r\n").into_bytes()
+}
+
+// ---------------------------------------------------------------- undoing an earlier copy
+
+/// Every byte any version of this mod's program changes, with its original value
+/// (file offset, original bytes), plus the zero tail of .rsrc. Used to rebuild the
+/// untouched 1.13 program from one that already has the mod but no backup (copied by
+/// hand); the result must match SHA_113_FX exactly or it is not used.
+pub const UNPATCH_REGIONS: [(usize, &str); 38] = [
+    (0x298, "40680000"),
+    (0x2a0, "00700000"),
+    (0x170, "00d03100"),
+    (0xd6e1, "e85a230000"),
+    (0x117a0, "a1b0276e00"),
+    (0x15a90, "a1d0276e00"),
+    (0x2b4, "40000040"),
+    (0x28210, "83ec08db41"),
+    (0x2838b, "74"),
+    (0x284e6, "dd5c2434dd442434"),
+    (0x28500, "dd5c2438dd442438"),
+    (0x28a43, "a02b276e"),
+    (0x28db2, "d8d466"),
+    (0x28de6, "d8d466"),
+    (0x28e26, "d8d466"),
+    (0x28e5b, "d8d466"),
+    (0x29540, "8b44240453"),
+    (0x295f0, "8b44240453"),
+    (0x296d0, "8b44240485"),
+    (0x29760, "83ec188b41"),
+    (0x29880, "8b410456be"),
+    (0x298d0, "8b410456be"),
+    (0x4a76d, "8a411f84c07512c744244c20030000c744245058020000eb2a3c017512c744244c00040000c744245000030000eb143c027510c744244c00050000c744245000040000"),
+    (0x4b0ea, "a02b276e"),
+    (0x506b1, "00040000"),
+    (0x506c0, "0f85ff0100008b86900a0000"),
+    (0x50757, "6a02518bcc"),
+    (0x50bd6, "00040000"),
+    (0x50be1, "7545"),
+    (0x50ddc, "00040000"),
+    (0x53d57, "f37512c744241820030000c744241c58020000eb2c83fe017512c744241800040000c744241c00030000eb1583fe027510c744241800050000c744241c00040000"),
+    (0x5997b, "8a411f487427487412c744243c20030000c744244058020000eb22c744243c00050000c744244000040000eb10c744243c00040000c744244000030000"),
+    (0x717ac, "8b7e308b562c"),
+    (0x751f9, "83b3f9ff"),
+    (0x760e8, "94a4f9ff"),
+    (0x85a7c, "78026a"),
+    (0x869e7, "85c07512c744244820030000c744244c58020000eb2b83f8017512c744244800040000c744244c00030000eb143bc37510c744244800050000c744244c00040000"),
+    (0x8a9fc, "c37512c744242420030000c744242858020000eb2c83f8017512c744242400040000c744242800030000eb1583f8027510c744242400050000c744242800040000"),
+];
+pub const RSRC_TAIL: (usize, usize) = (0x2d3840, 0x2d4000);
+
+pub fn has_mod_code(d: &[u8]) -> bool {
+    let o = foff(CAVE_VA).unwrap();
+    d.len() > o + 8 && d[o..o + 8] == hex(&CAVE_HEX[..16])[..]
+}
+
+pub fn recover_original(d: &[u8]) -> Vec<u8> {
+    if !has_mod_code(d) || d.len() < RSRC_TAIL.1 {
+        return vec![];
+    }
+    let mut out = d[..d.len().min(FILE_SIZE_113)].to_vec();
+    for (o, b) in UNPATCH_REGIONS {
+        let b = hex(b);
+        out[o..o + b.len()].copy_from_slice(&b);
+    }
+    for x in &mut out[RSRC_TAIL.0..RSRC_TAIL.1] {
+        *x = 0;
+    }
+    if sha256(&out) == SHA_113_FX {
+        out
+    } else {
+        vec![]
+    }
+}
+
+// ---------------------------------------------------------------- game files
+
+pub const BACKUP_DIR: &str = "respaldo_resoluciones";
+pub const MANIFEST: &str = "manifiesto.txt";
+pub const ARCHIVES: [&str; 4] = ["p2arch0_spa.cpr", "p2arch1_spa.cpr", "p2arch0.cpr", "p2arch1.cpr"];
+
+/// Files the mod changes or adds, relative to the game folder (besides the program
+/// and the per-resolution maps).
+pub const DATA_FILES: [&str; 8] = [
+    "scripts/accelMap.ini", "scripts/screenGame.ini", "scripts/textures.ini",
+    "scripts/scrollmaps.ini", "images/HauptscreenA1280.bmp", "images/HauptscreenE1280.bmp",
+    "images/Vollansichtskarte1280.bmp", "images/Vollansichtskarte.bmp",
+];
+
+/// A path relative to the game folder ("images/x.bmp") as a real path.
+pub fn join(dir: &Path, rel: &str) -> PathBuf {
+    let mut p = dir.to_path_buf();
+    for part in rel.split('/') {
+        p.push(part);
+    }
+    p
+}
+
+pub fn read(path: &Path) -> Vec<u8> {
+    if !path.is_file() {
+        return vec![];
+    }
+    fs::read(path).unwrap_or_default()
+}
+
+pub fn write(path: &Path, data: &[u8]) -> bool {
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    fs::write(path, data).is_ok() && path.is_file()
+}
+
+fn delete(path: &Path) {
+    if path.is_dir() {
+        let _ = fs::remove_dir(path);
+    } else if path.exists() || path.is_symlink() {
+        let _ = fs::remove_file(path);
+    }
+}
+
+fn dir_is_empty(path: &Path) -> bool {
+    path.is_dir() && fs::read_dir(path).map(|mut it| it.next().is_none()).unwrap_or(false)
+}
+
+/// One entry of the game's packed archive: (offset, size, flag).
+pub type ArchiveEntry = (u32, u32, u32);
+
+/// The game's packed archive (ASCARON_ARCHIVE V0.9): from 0x20, blocks of
+/// {block_size (0x1000), used, count, data_size} + entries {offset, size, flag,
+/// name\0}, followed by data_size bytes of file data; the next block comes after.
+/// flag 1 = stored as is. Keys are lower-case names with backslashes.
+pub fn archive_index(path: &Path) -> BTreeMap<String, ArchiveEntry> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut idx = BTreeMap::new();
+    let Ok(mut f) = fs::File::open(path) else { return idx };
+    let mut magic = [0u8; 15];
+    if f.read_exact(&mut magic).is_err() || &magic != b"ASCARON_ARCHIVE" {
+        return idx;
+    }
+    let length = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let mut h: u64 = 0x20;
+    let mut guard = 0;
+    while h + 16 <= length && guard < 10000 {
+        guard += 1;
+        if f.seek(SeekFrom::Start(h)).is_err() {
+            break;
+        }
+        let mut hd = [0u8; 16];
+        if f.read_exact(&mut hd).is_err() {
+            break;
+        }
+        let block = u32_at(&hd, 0) as u64;
+        let count = u32_at(&hd, 8);
+        let data_size = u32_at(&hd, 12) as u64;
+        if block < 16 || count == 0 {
+            break;
+        }
+        let mut dir = Vec::new();
+        let _ = (&mut f).take(block - 16).read_to_end(&mut dir);
+        let mut p = 0usize;
+        for _ in 0..count {
+            if p + 13 > dir.len() {
+                break;
+            }
+            let mut e = p + 12;
+            while e < dir.len() && dir[e] != 0 {
+                e += 1;
+            }
+            let name = ascii(&dir[p + 12..e]).to_lowercase();
+            idx.insert(name, (u32_at(&dir, p), u32_at(&dir, p + 4), u32_at(&dir, p + 8)));
+            p = e + 1;
+        }
+        h += block + data_size;
+    }
+    idx
+}
+
+pub fn archive_read(path: &Path, entry: ArchiveEntry) -> Vec<u8> {
+    use std::io::{Read, Seek, SeekFrom};
+    if entry.2 != 1 {
+        return vec![]; // stored some other way: not read
+    }
+    let Ok(mut f) = fs::File::open(path) else { return vec![] };
+    if f.seek(SeekFrom::Start(entry.0 as u64)).is_err() {
+        return vec![];
+    }
+    let mut out = Vec::new();
+    let _ = f.take(entry.1 as u64).read_to_end(&mut out);
+    out
+}
+
+/// rel -> "copiado" | "nuevo"
+pub type Manifest = BTreeMap<String, String>;
+
+pub fn read_manifest(game_dir: &Path) -> Manifest {
+    let mut m = Manifest::new();
+    let bdir = game_dir.join(BACKUP_DIR);
+    let mf = bdir.join(MANIFEST);
+    if mf.is_file() {
+        let text = String::from_utf8_lossy(&read(&mf)).into_owned();
+        for line in text.split('\n').filter(|l| !l.is_empty()) {
+            let parts: Vec<&str> = strip(line).split('\t').collect();
+            if parts.len() == 2 && !line.starts_with('#') {
+                m.insert(parts[1].to_string(), parts[0].to_string());
+            }
+        }
+    } else if bdir.join("Patrician3.exe").is_file() {
+        // a backup from an earlier version of this tool (no list): what it holds is original
+        m.insert("Patrician3.exe".into(), "copiado".into());
+        for rel in DATA_FILES {
+            if join(&bdir, rel).is_file() {
+                m.insert(rel.into(), "copiado".into());
+            }
+        }
+    }
+    m
+}
+
+pub fn write_manifest(game_dir: &Path, m: &Manifest) -> bool {
+    let mut lines: Vec<String> = vec![
+        "# Archivos que cambió el mod de resoluciones de Patrician III.".into(),
+        "# copiado = el original está guardado aquí; nuevo = no existía y se borra al restaurar.".into(),
+    ];
+    for (k, v) in m {
+        lines.push(format!("{}\t{}", v, k));
+    }
+    write(&game_dir.join(BACKUP_DIR).join(MANIFEST), (lines.join("\n") + "\n").as_bytes())
+}
+
+pub fn is_installed(game_dir: &Path) -> bool {
+    !read_manifest(game_dir).is_empty()
+}
+
+/// What a game folder holds: its archives and what an earlier install changed.
+pub struct GameFolder {
+    pub dir: PathBuf,
+    pub archives: Vec<(PathBuf, BTreeMap<String, ArchiveEntry>)>,
+    pub manifest: Manifest,
+    /// the program already had the mod (copied by hand) and was rebuilt
+    pub recovered: bool,
+}
+
+impl GameFolder {
+    pub fn new(game_dir: &Path) -> Self {
+        let mut archives = Vec::new();
+        for a in ARCHIVES {
+            let p = game_dir.join(a);
+            if p.is_file() {
+                let idx = archive_index(&p);
+                if !idx.is_empty() {
+                    archives.push((p, idx));
+                }
+            }
+        }
+        GameFolder { dir: game_dir.to_path_buf(), archives, manifest: read_manifest(game_dir), recovered: false }
+    }
+
+    pub fn backup_path(&self, rel: &str) -> PathBuf {
+        join(&self.dir.join(BACKUP_DIR), rel)
+    }
+
+    fn state(&self, rel: &str) -> &str {
+        self.manifest.get(rel).map(|s| s.as_str()).unwrap_or("")
+    }
+
+    /// The untouched original of a game file: the archive first (loose copies may be
+    /// another mod), then the copy saved by an earlier install, then the loose file
+    /// unless this tool created it.
+    pub fn original(&self, rel: &str) -> Vec<u8> {
+        let key = rel.replace('/', "\\").to_lowercase();
+        for (path, idx) in &self.archives {
+            if let Some(e) = idx.get(&key) {
+                let d = archive_read(path, *e);
+                if !d.is_empty() {
+                    return d;
+                }
+            }
+        }
+        if self.state(rel) == "copiado" {
+            let b = read(&self.backup_path(rel));
+            if !b.is_empty() {
+                return b;
+            }
+        }
+        if self.state(rel) != "nuevo" {
+            return read(&join(&self.dir, rel));
+        }
+        vec![]
+    }
+
+    pub fn original_exe(&mut self) -> Vec<u8> {
+        if self.state("Patrician3.exe") == "copiado" {
+            let b = read(&self.backup_path("Patrician3.exe"));
+            if !b.is_empty() {
+                return b;
+            }
+        }
+        let cur = read(&self.dir.join("Patrician3.exe"));
+        if has_mod_code(&cur) {
+            let orig = recover_original(&cur);
+            self.recovered = !orig.is_empty();
+            return orig;
+        }
+        cur
+    }
+}
+
+// ---------------------------------------------------------------- install / restore
+
+pub struct Outcome {
+    pub ok: bool,
+    pub log: Vec<String>,
+}
+
+/// Builds every file of the mod from the game's own originals, in the order they are
+/// written.
+pub fn build_outputs(g: &mut GameFolder, entries: &[Res], log: &mut Vec<String>) -> Option<Vec<(String, Vec<u8>)>> {
+    let bad = validate(entries);
+    if !bad.is_empty() {
+        log.push(format!("✗ {}", bad));
+        return None;
+    }
+    let exe = g.original_exe();
+    if exe.is_empty() && g.dir.join("Patrician3.exe").is_file() {
+        log.push("✗ Este Patrician3.exe ya está modificado por otra versión de un mod y no tiene copia de seguridad. Pon otra vez el original (vuelve a instalar el juego y el parche 1.13) y prueba de nuevo.".into());
+        return None;
+    }
+    if exe.is_empty() {
+        log.push(format!("✗ No encuentro Patrician3.exe en {}", g.dir.display()));
+        return None;
+    }
+    if g.recovered {
+        if g.archives.is_empty() {
+            log.push("✗ El juego ya tiene una versión anterior de este mod copiada a mano y no encuentro p2arch0_spa.cpr para leer los originales.".into());
+            return None;
+        }
+        log.push("✓ Este juego ya tenía una versión anterior del mod copiada a mano: he reconstruido el Patrician3.exe original (huella comprobada).".into());
+    }
+    if sha256(&exe) == SHA_113_FX {
+        log.push("✓ Patrician3.exe es la versión 1.13 de FX (huella reconocida).".into());
+    } else {
+        log.push("! Este Patrician3.exe no es la copia 1.13 de FX conocida; lo reconozco por su contenido.".into());
+    }
+    let p = match patch_exe(&exe, entries) {
+        Ok(p) => p,
+        Err(e) => {
+            log.push(format!("✗ {}", e));
+            return None;
+        }
+    };
+    for c in &p.changes {
+        log.push(format!("  · {}", c));
+    }
+    let mut outputs: Vec<(String, Vec<u8>)> = vec![("Patrician3.exe".into(), p.data)];
+    let mut srcs: BTreeMap<&str, Vec<u8>> = BTreeMap::new();
+    for rel in DATA_FILES {
+        let d = g.original(rel);
+        if d.is_empty() {
+            log.push(format!("✗ No encuentro {} en el juego (ni suelto ni dentro de p2arch0_spa.cpr).", rel));
+            return None;
+        }
+        srcs.insert(rel, d);
+    }
+    log.push(format!(
+        "✓ Archivos originales leídos del juego{}",
+        if g.archives.is_empty() { "." } else { " (de p2arch0_spa.cpr)." }
+    ));
+    for (name, rules) in ini_rules(entries) {
+        let e = edit_ini(&srcs[format!("scripts/{}", name).as_str()], &rules);
+        if !e.missing.is_empty() {
+            log.push(format!("✗ En {} no encontré: {}", name, e.missing.join(", ")));
+            return None;
+        }
+        log.push(format!("✓ scripts/{}: {} líneas ajustadas", name, e.changed));
+        outputs.push((format!("scripts/{}", name), e.data));
+    }
+    for (rel, block) in [("scripts/accelMap.ini", map_accel_block(entries)), ("scripts/textures.ini", map_texture_block(entries))] {
+        if let Some(o) = outputs.iter_mut().find(|(k, _)| k == rel) {
+            o.1 = append_ini(&o.1, &block);
+        }
+    }
+    match edit_scrollmaps(&srcs["scripts/scrollmaps.ini"], entries) {
+        Some(d) => outputs.push(("scripts/scrollmaps.ini".into(), d)),
+        None => {
+            log.push("✗ No pude añadir los mapas a scripts/scrollmaps.ini".into());
+            return None;
+        }
+    }
+    log.push(format!("✓ Mapa a pantalla completa: {} secciones y texturas nuevas", entries.len() - 1));
+    let rules = image_rules(entries);
+    for ir in &rules {
+        let src = &srcs[format!("images/{}", ir.src).as_str()];
+        let out = match ir.mode {
+            ImgMode::Copy => src.clone(),
+            ImgMode::Canvas => map_canvas(src, ir.w, ir.h),
+            ImgMode::Pad => chart_pad(src, ir.w, ir.h),
+            ImgMode::Bar => resize_bmp8(src, ir.w, ir.h, true, BAR_CAP),
+            ImgMode::Stretch => resize_bmp8(src, ir.w, ir.h, false, BAR_CAP),
+        };
+        if out.is_empty() {
+            log.push(format!("✗ No pude preparar images/{}", ir.file));
+            return None;
+        }
+        outputs.push((format!("images/{}", ir.file), out));
+    }
+    log.push(format!(
+        "✓ {} imágenes preparadas (barra, panel, carta de navegación y un mapa por resolución)",
+        rules.len()
+    ));
+    outputs.push(("activar_resoluciones.reg".into(), registry_file()));
+    Some(outputs)
+}
+
+/// Installs the mod into the game folder. Backing up every file it replaces is
+/// mandatory: if the backup can't be made, nothing is written.
+pub fn install(game_dir: &Path, entries: &[Res]) -> Outcome {
+    let mut g = GameFolder::new(game_dir);
+    let mut log = Vec::new();
+    let Some(outputs) = build_outputs(&mut g, entries, &mut log) else {
+        return Outcome { ok: false, log };
+    };
+    // 1) backup: files not saved yet (a reinstall keeps the first originals)
+    let mut m = g.manifest.clone();
+    let mut saved = 0;
+    for (rel, _) in &outputs {
+        if m.contains_key(rel) {
+            continue;
+        }
+        let cur = join(game_dir, rel);
+        // an earlier copy of the mod put in by hand: its loose files count as added by
+        // the mod (the originals are in the game's archive), and the backup holds the
+        // rebuilt original program
+        if g.recovered && rel != "Patrician3.exe" {
+            m.insert(rel.clone(), "nuevo".into());
+            continue;
+        }
+        if cur.is_file() {
+            let data = if g.recovered && rel == "Patrician3.exe" { g.original_exe() } else { read(&cur) };
+            let bp = g.backup_path(rel);
+            if !write(&bp, &data) || read(&bp) != data {
+                log.push(format!("✗ No pude hacer la copia de seguridad de {}. No he cambiado nada.", rel));
+                return Outcome { ok: false, log };
+            }
+            m.insert(rel.clone(), "copiado".into());
+            saved += 1;
+        } else {
+            m.insert(rel.clone(), "nuevo".into());
+        }
+    }
+    let images = game_dir.join("images");
+    if g.recovered && images.is_dir() {
+        // maps left by the hand-copied version for resolutions not in this list
+        if let Ok(rd) = fs::read_dir(&images) {
+            for f in rd.flatten() {
+                if !f.path().is_file() {
+                    continue;
+                }
+                let name = f.file_name().to_string_lossy().into_owned();
+                let rel = format!("images/{}", name);
+                if name.starts_with("Vollansichtskarte_") && name.ends_with(".bmp") && !m.contains_key(&rel) {
+                    m.insert(rel, "nuevo".into());
+                }
+            }
+        }
+    }
+    if !write_manifest(game_dir, &m) {
+        log.push(format!(
+            "✗ No pude escribir la copia de seguridad en {}. No he cambiado nada.",
+            game_dir.join(BACKUP_DIR).display()
+        ));
+        return Outcome { ok: false, log };
+    }
+    log.push(format!("✓ Copia de seguridad de los originales en «{}» ({} archivos guardados ahora).", BACKUP_DIR, saved));
+    // 2) the mod
+    for (rel, data) in &outputs {
+        if !write(&join(game_dir, rel), data) {
+            log.push(format!("✗ No pude escribir {}. Usa «Restaurar originales» para deshacer.", rel));
+            return Outcome { ok: false, log };
+        }
+    }
+    let v = verify_exe(&read(&game_dir.join("Patrician3.exe")), entries);
+    if !v.ok {
+        log.push("✗ La comprobación final del programa falló. Usa «Restaurar originales».".into());
+        return Outcome { ok: false, log };
+    }
+    log.push(format!("✓ Instalado: el menú del juego tendrá {} resoluciones ({}).", v.count, v.labels.join(", ")));
+    Outcome { ok: true, log }
+}
+
+/// Puts back every original saved by install() and takes away the files it added.
+pub fn restore(game_dir: &Path) -> Outcome {
+    let mut log = Vec::new();
+    let m = read_manifest(game_dir);
+    if m.is_empty() {
+        log.push("✗ No hay ninguna copia de seguridad del mod en esta carpeta.".into());
+        return Outcome { ok: false, log };
+    }
+    let bdir = game_dir.join(BACKUP_DIR);
+    for (rel, state) in &m {
+        if state == "copiado" {
+            let data = read(&join(&bdir, rel));
+            if data.is_empty() || !write(&join(game_dir, rel), &data) {
+                log.push(format!("✗ No pude devolver {}. La copia sigue en {}.", rel, bdir.display()));
+                return Outcome { ok: false, log };
+            }
+        }
+    }
+    for (rel, state) in &m {
+        if state == "nuevo" {
+            delete(&join(game_dir, rel));
+        } else {
+            delete(&join(&bdir, rel));
+        }
+    }
+    delete(&bdir.join(MANIFEST));
+    for sub in ["scripts", "images"] {
+        for base in [bdir.clone(), game_dir.to_path_buf()] {
+            let d = base.join(sub);
+            if dir_is_empty(&d) {
+                delete(&d);
+            }
+        }
+    }
+    if dir_is_empty(&bdir) {
+        delete(&bdir);
+    }
+    log.push(format!("✓ Restaurado: el juego vuelve a estar como antes del mod ({} archivos).", m.len()));
+    Outcome { ok: true, log }
+}

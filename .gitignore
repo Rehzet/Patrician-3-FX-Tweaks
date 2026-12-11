@@ -1,6 +1,6 @@
-# Godot's own cache and import data (regenerated on open)
-.godot/
-*.import
+# Rust build output
+target/
+.cargo/
 # self-test and screenshot output written by the checks
 salida/
 shots/
@@ -10,3 +10,5 @@ originales/
 # local game files and files made from them: never published
 mod/
 pruebas/
+# old Godot cache, if still on disk
+.godot/

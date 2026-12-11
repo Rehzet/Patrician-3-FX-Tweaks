@@ -1,0 +1,49 @@
+# Builds the tool for Windows and Linux. On a version tag (v*), attaches both
+# programs to the GitHub release so people can download them without building.
+name: Compilar
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            built: target/release/patrician3-resoluciones.exe
+            asset: patrician3-resoluciones-windows.exe
+          - os: ubuntu-latest
+            built: target/release/patrician3-resoluciones
+            asset: patrician3-resoluciones-linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Compilar
+        shell: bash
+        env:
+          # Windows: no runtime DLLs to ship alongside the program
+          RUSTFLAGS: ${{ matrix.os == 'windows-latest' && '-C target-feature=+crt-static' || '' }}
+        run: cargo build --release --locked
+      - name: Preparar
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp "${{ matrix.built }}" "dist/${{ matrix.asset }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+      - name: Adjuntar a la versión
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/${{ matrix.asset }}

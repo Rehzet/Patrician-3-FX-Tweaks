@@ -6,15 +6,17 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-14
+
 ### Added
 - **Saltar los vídeos de inicio** (nueva función extra, viene marcada): el juego arranca directamente en el menú, sin el tráiler ni los vídeos de introducción, igual que con `/nointro`, pero sin tener que cambiar cómo se abre el juego (lanzador, acceso directo, Steam o Lutris). Desde la línea de órdenes, `--con-videos` los deja como estaban.
 - **La herramienta sabe qué resoluciones admite tu pantalla** (en Windows se lo pregunta al sistema; en Linux, a `xrandr`, que es de donde las saca Wine). Las que no admite salen en naranja en la lista, vienen sin marcar y, si las marcas igualmente, el registro lo avisa al instalar. Así es más difícil elegir una resolución que cierre el juego (issue #1).
 
-### Fixed
-- **La pantalla de carga** que sale al cargar o empezar una partida **también usa la resolución elegida**: se amplía sin deformarse, centrada y con bandas negras, como el menú. Antes salía pequeña, a 800 x 600, en la esquina de arriba a la izquierda.
-
 ### Changed
 - Textos de la ventana más cortos: sin las aclaraciones entre paréntesis.
+
+### Fixed
+- **La pantalla de carga** que sale al cargar o empezar una partida **también usa la resolución elegida**: se amplía sin deformarse, centrada y con bandas negras, como el menú. Antes salía pequeña, a 800 x 600, en la esquina de arriba a la izquierda.
 
 ## [2.3.0] - 2026-12-14
 
@@ -129,7 +131,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 - Primera versión, a partir del método del repositorio Patrician3FX-Resoluciones: **dos resoluciones nuevas** (2560 x 1440 y 1920 x 1080) en lugar de 1024 x 768 y 1280 x 1024, con su texto en el propio menú de Opciones del juego.
 - Herramienta en Godot para elegir las resoluciones y generar los archivos del juego.
 
-[Unreleased]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.3.0...HEAD
+[Unreleased]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.4.0...HEAD
+[2.4.0]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.0.0...v2.1.0

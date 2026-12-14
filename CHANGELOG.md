@@ -13,6 +13,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 ### Fixed
 - **La pantalla de carga** que sale al cargar o empezar una partida **también usa la resolución elegida**: se amplía sin deformarse, centrada y con bandas negras, como el menú. Antes salía pequeña, a 800 x 600, en la esquina de arriba a la izquierda.
 
+### Changed
+- Textos de la ventana más cortos: sin las aclaraciones entre paréntesis.
+
 ## [2.3.0] - 2026-12-14
 
 ### Added

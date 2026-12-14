@@ -48,6 +48,7 @@ Documentación técnica completa de la modificación de `Patrician3.exe`: pasar 
 26. [Herramienta para cualquier persona](#26-herramienta-para-cualquier-persona-carpeta-del-juego-copia-de-seguridad-obligatoria-y-restauración)
 27. [Menú principal a la resolución elegida](#27-menú-principal-a-la-resolución-elegida)
 28. [La herramienta, sin Godot (Rust)](#28-la-herramienta-sin-godot-rust)
+29. [Saltar los vídeos de inicio](#29-saltar-los-vídeos-de-inicio)
 
 ---
 
@@ -786,3 +787,12 @@ Hasta la versión 1.0.0 la herramienta era un proyecto de Godot: había que desc
   - El flujo `.github/workflows/compilar.yml` compila Windows y Linux en GitHub y adjunta los dos programas a cada versión etiquetada (`v*`).
 - **Selector de carpeta:** el diálogo nativo del sistema (biblioteca `rfd`).
 - **Línea de órdenes:** las mismas opciones que antes (`--instalar`, `--restaurar`, `--resoluciones`), ahora sobre el propio programa. En Windows el programa no abre consola al hacer doble clic; desde una consola, escribe el registro en ella.
+
+## 29. Saltar los vídeos de inicio
+
+- Al arrancar, el juego lanza `binkplay.exe trailer.bik Intro_1.bik Intro_2.bik Intro_3.bik … /d508` (con `/lowintro`, `/d408`). Con `Patrician3.exe /nointro` no lanza nada (probado con Wine mirando los procesos; issue #7).
+- El código está en 0x48A166: `strstr([0x6F3E68], "/nointro")` (texto en 0x69DA30, función 0x63D500). Si lo encuentra, `jne 0x48A396` (0x48A17C, `0f 85 14 02 00 00`) se salta todo el bloque que prepara y lanza `binkplay.exe`.
+- **El cambio** (`SKIP_INTRO_PATCHES`, función extra opcional como la tecla M): ese salto pasa a ser incondicional, `e9 15 02 00 00 90`. El juego arranca siempre como con `/nointro`, se abra como se abra.
+- El otro `binkplay.exe` del programa (0x490E25) es el de los vídeos durante la partida y no se toca.
+- Restauración: los bytes originales están en `UNPATCH_REGIONS` (archivo 0x8A17C). La autoprueba instala con la opción, reinstala sin ella (los bytes del juego quedan intactos) y restaura.
+- **Sin probar en el juego** con el programa parcheado: se espera lo mismo que con `/nointro`.

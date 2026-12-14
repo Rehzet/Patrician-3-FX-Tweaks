@@ -20,11 +20,7 @@ El historial de cambios está en [`CHANGELOG.md`](CHANGELOG.md).
 
 ## ⚠ Aviso importante: resoluciones no compatibles
 
-**Si en el juego eliges una resolución que tu pantalla o tu tarjeta gráfica no admiten, el juego se cierra de golpe (crashea)** al empezar o cargar la partida. Elige solo resoluciones que tu monitor pueda mostrar.
-
-Si te pasa:
-1. Abre el juego otra vez; el menú principal siempre se muestra a 800 x 600.
-2. Entra en **Opciones** y elige una resolución compatible antes de cargar la partida.
+**Si en el juego eliges una resolución que no es compatible con tu monitor, es probable que se cierre de golpe.** Si esto sucede, basta con abrir el juego de nuevo y elegir una resolución compatible antes de cargar una partida.
 
 ---
 
@@ -41,7 +37,7 @@ Si te pasa:
 2. **Ábrelo** con doble clic.
    - Windows puede avisar de que el programa es de un editor desconocido: pulsa *Más información → Ejecutar de todas formas*.
 3. En la ventana de la herramienta:
-   1. **Elige la carpeta del juego**, la que contiene `Patrician3.exe`. Es obligatorio. Si la herramienta encuentra el juego en un sitio habitual, te ofrece un botón para usar esa carpeta.
+   1. **Elige la carpeta del juego**, la que contiene `Patrician3.exe`. Es obligatorio. Con **Buscar automáticamente**, la herramienta lo busca en los sitios habituales.
       - En Windows suele ser `C:\Program Files (x86)\Patrician III - Imperio de los Mares`.
       - Con Wine, algo como `~/.wine/drive_c/Program Files (x86)/Patrician III - Imperio de los Mares`.
    2. **Marca las resoluciones** que quieres en el menú del juego. También puedes añadir una a mano (ancho y alto). 800 x 600 siempre se queda la primera.

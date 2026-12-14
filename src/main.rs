@@ -14,7 +14,7 @@ mod ui;
 use patcher::{Extras, Res};
 use std::path::{Path, PathBuf};
 
-pub const WARNING: &str = "Atención: si en el juego eliges una resolución que tu pantalla o tu tarjeta gráfica no admiten, el juego se cierra de golpe (crashea) al empezar o cargar la partida. Elige solo resoluciones que tu monitor pueda mostrar. Si te pasa, abre el juego, entra en Opciones desde el menú principal y elige otra resolución antes de cargar.";
+pub const WARNING: &str = "Atención: si en el juego eliges una resolución que no es compatible con tu monitor, es probable que se cierre de golpe. Si esto sucede, basta con abrir el juego de nuevo y elegir una resolución compatible antes de cargar una partida.";
 
 /// What the command line asked for.
 #[derive(Default)]

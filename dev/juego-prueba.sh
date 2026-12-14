@@ -10,6 +10,14 @@
 #   dev/juego-prueba.sh estado              dónde está, cuánto ocupa y si tiene el mod
 #   dev/juego-prueba.sh borrar              borra la copia
 #
+# Uso típico, de un juego limpio a jugar:
+#   1. dev/juego-prueba.sh crear --rehacer   copia nueva (borra la anterior si la hay)
+#   2. dev/juego-prueba.sh restaurar         la instalación original ya tiene el mod: así
+#                                            la copia queda como el juego sin tocar
+#   3. dev/juego-prueba.sh mod --resoluciones 1920x1080,2560x1440   (y --sin-tecla-m si quieres)
+#   4. dev/juego-prueba.sh jugar
+#   Al terminar: dev/juego-prueba.sh borrar (o reiniciar).
+#
 # Variables (opcionales):
 #   P3_JUEGO       instalación original (por defecto, la del prefijo de Wine de abajo)
 #   P3_PRUEBA      dónde va la copia (por defecto /dev/shm/p3-prueba)
@@ -113,5 +121,5 @@ case "$orden" in
     jugar) jugar ;;
     estado) estado ;;
     borrar) borrar ;;
-    *) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+    *) awk 'NR > 1 && !/^#/ { exit } NR > 1' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

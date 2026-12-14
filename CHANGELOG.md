@@ -7,9 +7,15 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 ## [Unreleased]
 
 ### Added
-- Recuadro de estado en el paso 1: al elegir la carpeta, la herramienta comprueba el juego y lo dice en verde («Patrician III 1.13 (FX) listo», la ruta y si ya tiene el mod) o en rojo con el motivo (no está `Patrician3.exe`, no es la versión compatible…). Con una carpeta que no sirve, «Instalar» no se activa.
+- Recuadro de estado en «Carpeta del juego»: al elegir la carpeta, la herramienta comprueba el juego y lo dice en verde («Patrician III 1.13 (FX) listo», la ruta y si ya tiene el mod) o en rojo con el motivo (no está `Patrician3.exe`, no es la versión compatible…). Con una carpeta que no sirve, «Instalar» no se activa.
 
 ### Changed
+- Ventana más compacta:
+  - Los títulos ya no van numerados.
+  - Ya no aparece la frase «El menú tendrá X resoluciones…» (sigue en el registro al instalar).
+  - La lista de resoluciones usa botones del mismo ancho que se reparten en filas, sea cual sea el ancho de la ventana.
+  - El registro está oculto por defecto, con un botón «Mostrar registro» / «Ocultar registro». Debajo de los botones de instalar sale una línea con el resultado (✔ en verde o ❌ en rojo), y si algo falla el registro se abre solo.
+  - La ventana se abre más baja y crece al mostrar el registro.
 - Para añadir una resolución propia hay dos campos de texto normales, **ancho × alto**, en lugar de los controles que se arrastraban.
   - Solo admiten cifras. Un número fuera de rango se pone en rojo, y «Añadir a la lista» solo se activa cuando las dos medidas valen.
   - Intro también añade la resolución, y los campos se vacían al añadirla.

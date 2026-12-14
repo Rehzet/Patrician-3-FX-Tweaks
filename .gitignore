@@ -4,11 +4,8 @@ target/
 # self-test and screenshot output written by the checks
 salida/
 shots/
-app/
 originales/
 
 # local game files and files made from them: never published
 mod/
 pruebas/
-# old Godot cache, if still on disk
-.godot/

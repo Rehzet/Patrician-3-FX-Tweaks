@@ -31,7 +31,7 @@ Si te pasa:
 ## Requisitos
 
 - **Patrician III 1.13 de FX en español** instalado, en Windows o en Linux con Wine. Otras versiones (por ejemplo la de GOG o versiones sin parchear) **no son compatibles**: la herramienta lo detecta y no toca nada.
-- **Nada más.** La herramienta es un único programa: no hace falta instalar nada (ni Godot, ni Python, ni otros programas).
+- **Nada más.** La herramienta es un único programa: no hace falta instalar nada más.
 
 ## Cómo usarlo
 

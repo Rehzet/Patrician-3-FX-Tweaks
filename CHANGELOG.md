@@ -6,6 +6,12 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 
 ## [Unreleased]
 
+### Removed
+- Los últimos restos de la versión de Godot: los archivos `.gdignore` y la caché `.godot/`.
+
+### Fixed
+- La compilación de Linux en GitHub instala `libgtk-3-dev`, que necesita el diálogo para elegir la carpeta del juego.
+
 ## [2.0.0] - 2026-12-11
 
 ### Changed

@@ -749,6 +749,7 @@ El repositorio ya no lleva archivos del juego. La herramienta los lee de la inst
   - Si el destino es el primario en ventana, o no es DirectDraw, hace la copia normal.
 - **`mouse`** (entrada de `OnMouseMove`): en modo menú, `x = (punto.x − OX)·800/ancho_ampliado` e `y` igual, limitados a 0..799 / 0..599. Luego sigue sin el escalado del juego.
 - Al empezar partida, `FUN_00453a70` pide primero 800x600 (modo menú) y después la resolución de partida (sale del modo menú): la partida funciona como antes.
+- **Pantalla de carga.** La imagen de espera al cargar o empezar partida (`mplayer.ini [ANIM52]`, textura 34 = `images/background/ladescreen.jpg`, 800x600) no pasa por el bucle de fotogramas: `FUN_0045b600` (llamada con `ecx = [0x6F325C]` desde 0x45754A, 0x4630AA, 0x46396A, 0x4645A6, 0x4BFEEF y 0x4D3858) la dibuja y la muestra al momento con su propio `call sgl_Blt_RC` (0x45B695) + `sgl_SwapBuffer(2)`. `FUN_00459100` (vfunc, puntero en el archivo 0x26FE3C) hace lo mismo en 0x459701. Esas copias iban 1:1 a la esquina de arriba a la izquierda. Los dos `call 0x40fa40` pasan a `call present`, con el mismo argumento (`NULL`): en modo menú se amplía y centra; fuera de él, `present` hace la copia original.
 
 ### 27.3 Probado (copia del juego con Wine, escritorio virtual de 2560x1600)
 - 1920x1080:

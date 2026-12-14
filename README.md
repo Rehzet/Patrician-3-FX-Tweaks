@@ -12,7 +12,7 @@ Qué incluye:
 - **Mapa a pantalla completa** (F12) centrado y sin deformar, con marco negro en pantallas panorámicas.
 - **Carta de navegación** sin el mapa repetido en pantallas anchas.
 - **Tecla M** para abrir y cerrar la carta de navegación interactiva (opcional: puedes no añadirla).
-- **Menú principal a la resolución elegida.** Incluye Opciones, Cargar partida y la configuración de la partida: el menú, que es de 800 x 600, se amplía sin deformarse, centrado y con bandas negras, en lugar de cambiar la pantalla a 800 x 600. Si eliges 800 x 600, el menú queda como el original.
+- **Menú principal a la resolución elegida.** Incluye Opciones, Cargar partida, la configuración de la partida y la pantalla de carga: el menú, que es de 800 x 600, se amplía sin deformarse, centrado y con bandas negras, en lugar de cambiar la pantalla a 800 x 600. Si eliges 800 x 600, el menú queda como el original.
 
 El historial de cambios está en [`CHANGELOG.md`](CHANGELOG.md).
 

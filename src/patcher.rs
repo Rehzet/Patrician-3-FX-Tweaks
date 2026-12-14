@@ -150,7 +150,8 @@ pub fn installed_extras(d: &[u8]) -> Extras {
 
 /// Main menu at the chosen resolution (asm/menu.S, assembled at 0x71d000 in the 0x1000
 /// bytes the mod adds to the end of .rsrc): setmode +0x0 (entry of FUN_004117a0),
-/// present +0x1ae (the offscreen -> back buffer copy at 0x40d6e1), mouse +0x328
+/// present +0x1ae (the offscreen -> back buffer copy at 0x40d6e1, and the two copies
+/// of the loading screen at 0x45b695 and 0x459701), mouse +0x328
 /// (OnMouseMove, 0x415a90). Data: DDBLTFX at 0x71d800, our surface at 0x71d900,
 /// DDSURFACEDESC at 0x71d980.
 pub const MENU_VA: u32 = 0x71d000;
@@ -164,10 +165,15 @@ pub struct MenuHook {
     pub what: &'static str,
 }
 
-pub const MENU_HOOKS: [MenuHook; 3] = [
+pub const MENU_HOOKS: [MenuHook; 5] = [
     MenuHook { va: 0x4117a0, to: 0x0, op: 0xe9, orig: "a1b0276e00", what: "menú principal: el modo 800x600 pasa a la resolución elegida (FUN_004117a0)" },
     MenuHook { va: 0x40d6e1, to: 0x1ae, op: 0xe8, orig: "e85a230000", what: "menú principal: la imagen de 800x600 se amplía y centra en pantalla (0x40d6e1)" },
     MenuHook { va: 0x415a90, to: 0x328, op: 0xe9, orig: "a1d0276e00", what: "menú principal: el ratón se traduce al menú ampliado (OnMouseMove)" },
+    // The "please wait" picture shown while a game loads or starts (mplayer.ini ANIM52,
+    // images/background/ladescreen.jpg) is drawn and shown at once, outside the frame
+    // loop, with its own offscreen -> back buffer copy: FUN_0045b600 and FUN_00459100.
+    MenuHook { va: 0x45b695, to: 0x1ae, op: 0xe8, orig: "e8a643fbff", what: "pantalla de carga: se amplía y centra igual que el menú (0x45b695)" },
+    MenuHook { va: 0x459701, to: 0x1ae, op: 0xe8, orig: "e83a63fbff", what: "pantalla de espera: se amplía y centra igual que el menú (0x459701)" },
 ];
 pub const RSRC_GROW: u32 = 0x1000;
 pub const FILE_SIZE_113: usize = 0x2d4000;
@@ -946,11 +952,13 @@ pub fn registry_file() -> Vec<u8> {
 /// (file offset, original bytes), plus the zero tail of .rsrc. Used to rebuild the
 /// untouched 1.13 program from one that already has the mod but no backup (copied by
 /// hand); the result must match SHA_113_FX exactly or it is not used.
-pub const UNPATCH_REGIONS: [(usize, &str); 38] = [
+pub const UNPATCH_REGIONS: [(usize, &str); 40] = [
     (0x298, "40680000"),
     (0x2a0, "00700000"),
     (0x170, "00d03100"),
     (0xd6e1, "e85a230000"),
+    (0x5b695, "e8a643fbff"),
+    (0x59701, "e83a63fbff"),
     (0x117a0, "a1b0276e00"),
     (0x15a90, "a1d0276e00"),
     (0x2b4, "40000040"),
@@ -1477,4 +1485,30 @@ pub fn restore(game_dir: &Path) -> Outcome {
     }
     log.push(format!("✓ Restaurado: el juego vuelve a estar como antes del mod ({} archivos).", m.len()));
     Outcome { ok: true, log }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Needs the untouched program in originales/ (local only, not in the repository);
+    /// without it there is nothing to check.
+    #[test]
+    fn patch_and_recover_round_trip() {
+        let src = read(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/originales/Patrician3.exe")));
+        if sha256(&src) != SHA_113_FX {
+            return;
+        }
+        let entries = [Res { w: 800, h: 600 }, Res { w: 1920, h: 1080 }, Res { w: 2560, h: 1440 }];
+        for m_key in [true, false] {
+            let p = patch_exe(&src, &entries, Extras { m_key }).expect("patch");
+            assert!(verify_exe(&p.data, &entries, Extras { m_key }).ok);
+            for h in &MENU_HOOKS {
+                let mut j = jmp(h.va, MENU_VA + h.to);
+                j[0] = h.op;
+                assert_eq!(bytes_at(&p.data, h.va, 5), j.as_slice(), "hook 0x{:x}", h.va);
+            }
+            assert_eq!(recover_original(&p.data), src);
+        }
+    }
 }

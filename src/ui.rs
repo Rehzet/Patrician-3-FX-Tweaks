@@ -431,6 +431,10 @@ impl App {
             &mut self.extras.m_key,
             RichText::new("Tecla M: abre y cierra la carta de navegación (como hacer clic en el minimapa)").color(TEXT),
         );
+        ui.checkbox(
+            &mut self.extras.skip_intro,
+            RichText::new("Saltar los vídeos de inicio (el tráiler y la introducción)").color(TEXT),
+        );
         self.drawn_extras = true;
 
         Self::heading(ui, "Instalar o deshacer");
@@ -603,27 +607,33 @@ impl App {
                 && backup_exe == original_exe
                 && patcher::ini_value(&accel, "SCREEN9", "Size") == "3440 1440"
                 && map.map(|b| b.w) == Some(3440);
-            // reinstall with the M key unticked: the game keeps its own bytes there
+            // reinstall with the extras unticked: the game keeps its own bytes there
             self.extras.m_key = false;
+            self.extras.skip_intro = false;
             let r2 = self.install();
             let exe2 = patcher::read(&t.join("Patrician3.exe"));
             let v2 = patcher::verify_exe(&exe2, &self.entries, self.extras);
-            let without_m = r2.ok && v2.ok && !patcher::installed_extras(&exe2).m_key;
+            let got2 = patcher::installed_extras(&exe2);
+            let without_m = r2.ok && v2.ok && !got2.m_key;
+            let without_intro = r2.ok && v2.ok && !got2.skip_intro;
             self.extras.m_key = true;
+            self.extras.skip_intro = true;
             let rr = self.restore();
             let back = patcher::sha256(&patcher::read(&t.join("Patrician3.exe")));
             let restored = rr.ok
                 && back == original_exe
                 && !t.join("images").join("Vollansichtskarte_3440x1440.bmp").exists()
                 && !patcher::is_installed(&t);
-            ok = installed && v.extras.m_key && without_m && restored;
+            ok = installed && v.extras.m_key && v.extras.skip_intro && without_m && without_intro && restored;
             detail = format!(
-                "instalado con copia de seguridad ({} archivos en la lista, exe original guardado: {}), {} entradas en el menú, tecla M {}; reinstalado sin tecla M: {}; restaurado: exe original {}, archivos añadidos borrados {}",
+                "instalado con copia de seguridad ({} archivos en la lista, exe original guardado: {}), {} entradas en el menú, tecla M {}, sin vídeos de inicio {}; reinstalado sin tecla M: {}, con vídeos: {}; restaurado: exe original {}, archivos añadidos borrados {}",
                 m.len(),
                 backup_exe == original_exe,
                 v.count,
                 v.extras.m_key,
+                v.extras.skip_intro,
                 without_m,
+                without_intro,
                 back == original_exe,
                 restored
             );

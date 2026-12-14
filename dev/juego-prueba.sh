@@ -4,7 +4,7 @@
 #
 #   dev/juego-prueba.sh crear [--rehacer]   copia el juego en RAM
 #   dev/juego-prueba.sh mod [opciones]      compila la herramienta si hay cambios e instala el mod
-#                                           en la copia (p. ej. --resoluciones 1920x1080 --sin-tecla-m)
+#                                           en la copia (p. ej. --resoluciones 1920x1080 --sin-tecla-m --con-videos)
 #   dev/juego-prueba.sh restaurar           deja la copia sin el mod
 #   dev/juego-prueba.sh jugar               arranca la copia con Wine
 #   dev/juego-prueba.sh estado              dónde está, cuánto ocupa y si tiene el mod

@@ -129,15 +129,24 @@ pub const M_KEY_PATCHES: [Small; 2] = [
     Small { va: 0x428a43, orig: "a02b276e00", new: "e91f412f00", what: "tecla M cierra el mapa a pantalla completa (como F12)" },
 ];
 
+/// Skip the start videos (optional): FUN_0048a0xx looks for "/nointro" in the command
+/// line (strstr at 0x48a172) and, if it is there, does not launch binkplay.exe with
+/// trailer.bik and Intro_1..3.bik. The conditional jump becomes an unconditional one, so
+/// the game always starts as with /nointro, however it is launched.
+pub const SKIP_INTRO_PATCHES: [Small; 1] = [
+    Small { va: 0x48a17c, orig: "0f8514020000", new: "e91502000090", what: "sin vídeos de inicio: siempre como con /nointro (0x48a17c)" },
+];
+
 /// Optional features the person can leave out.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Extras {
     pub m_key: bool,
+    pub skip_intro: bool,
 }
 
 impl Default for Extras {
     fn default() -> Self {
-        Extras { m_key: true }
+        Extras { m_key: true, skip_intro: true }
     }
 }
 
@@ -145,7 +154,9 @@ impl Default for Extras {
 pub fn installed_extras(d: &[u8]) -> Extras {
     let m_key = d.len() >= FILE_SIZE_113
         && M_KEY_PATCHES.iter().all(|p| bytes_at(d, p.va, p.new.len() / 2) == hex(p.new).as_slice());
-    Extras { m_key }
+    let skip_intro = d.len() >= FILE_SIZE_113
+        && SKIP_INTRO_PATCHES.iter().all(|p| bytes_at(d, p.va, p.new.len() / 2) == hex(p.new).as_slice());
+    Extras { m_key, skip_intro }
 }
 
 /// Main menu at the chosen resolution (asm/menu.S, assembled at 0x71d000 in the 0x1000
@@ -368,7 +379,7 @@ pub fn patch_exe(src: &[u8], entries: &[Res], extras: Extras) -> Result<Patched,
     for s in &SITES {
         checks.push((s.va, s.orig, format!("resolución de la casilla (0x{:x})", s.va)));
     }
-    for p in SMALL_PATCHES.iter().chain(&M_KEY_PATCHES) {
+    for p in SMALL_PATCHES.iter().chain(&M_KEY_PATCHES).chain(&SKIP_INTRO_PATCHES) {
         checks.push((p.va, p.orig, p.what.to_string()));
     }
     checks.push((RESIZE_HOOK_VA, RESIZE_HOOK_ORIG, "rama del diseño grande".to_string()));
@@ -437,6 +448,14 @@ pub fn patch_exe(src: &[u8], entries: &[Res], extras: Extras) -> Result<Patched,
         }
     } else {
         changes.push("tecla M: no se añade (elegido así)".into());
+    }
+    if extras.skip_intro {
+        for p in &SKIP_INTRO_PATCHES {
+            put(&mut d, p.va, &hex(p.new));
+            changes.push(p.what.to_string());
+        }
+    } else {
+        changes.push("vídeos de inicio: se dejan como en el original (elegido así)".into());
     }
     // 4) data
     put(&mut d, N_VA, &(entries.len() as u32).to_le_bytes());
@@ -507,7 +526,10 @@ pub fn verify_exe(d: &[u8], entries: &[Res], extras: Extras) -> Verified {
     let cave_ok = bytes_at(d, CAVE_VA, cave_hex.len()) == cave_hex.as_slice();
     // a feature left out keeps the game's own bytes
     let m_key_clean = M_KEY_PATCHES.iter().all(|p| bytes_at(d, p.va, p.orig.len() / 2) == hex(p.orig).as_slice());
-    let extras_ok = if extras.m_key { out.extras.m_key } else { m_key_clean };
+    let intro_clean =
+        SKIP_INTRO_PATCHES.iter().all(|p| bytes_at(d, p.va, p.orig.len() / 2) == hex(p.orig).as_slice());
+    let extras_ok = (if extras.m_key { out.extras.m_key } else { m_key_clean })
+        && (if extras.skip_intro { out.extras.skip_intro } else { intro_clean });
     out.ok = cave_ok
         && menu_ok
         && extras_ok
@@ -952,7 +974,7 @@ pub fn registry_file() -> Vec<u8> {
 /// (file offset, original bytes), plus the zero tail of .rsrc. Used to rebuild the
 /// untouched 1.13 program from one that already has the mod but no backup (copied by
 /// hand); the result must match SHA_113_FX exactly or it is not used.
-pub const UNPATCH_REGIONS: [(usize, &str); 40] = [
+pub const UNPATCH_REGIONS: [(usize, &str); 41] = [
     (0x298, "40680000"),
     (0x2a0, "00700000"),
     (0x170, "00d03100"),
@@ -991,6 +1013,7 @@ pub const UNPATCH_REGIONS: [(usize, &str); 40] = [
     (0x751f9, "83b3f9ff"),
     (0x760e8, "94a4f9ff"),
     (0x85a7c, "78026a"),
+    (0x8a17c, "0f8514020000"),
     (0x869e7, "85c07512c744244820030000c744244c58020000eb2b83f8017512c744244800040000c744244c00030000eb143bc37510c744244800050000c744244c00040000"),
     (0x8a9fc, "c37512c744242420030000c744242858020000eb2c83f8017512c744242400040000c744242800030000eb1583f8027510c744242400050000c744242800040000"),
 ];
@@ -1443,6 +1466,7 @@ pub fn install(game_dir: &Path, entries: &[Res], extras: Extras) -> Outcome {
     }
     log.push(format!("✓ Instalado: el menú del juego tendrá {} resoluciones ({}).", v.count, v.labels.join(", ")));
     log.push(format!("✓ Tecla M para la carta de navegación: {}.", if extras.m_key { "sí" } else { "no" }));
+    log.push(format!("✓ Saltar los vídeos de inicio: {}.", if extras.skip_intro { "sí" } else { "no" }));
     Outcome { ok: true, log }
 }
 
@@ -1500,9 +1524,12 @@ mod tests {
             return;
         }
         let entries = [Res { w: 800, h: 600 }, Res { w: 1920, h: 1080 }, Res { w: 2560, h: 1440 }];
-        for m_key in [true, false] {
-            let p = patch_exe(&src, &entries, Extras { m_key }).expect("patch");
-            assert!(verify_exe(&p.data, &entries, Extras { m_key }).ok);
+        for (m_key, skip_intro) in [(true, true), (false, false), (true, false), (false, true)] {
+            let extras = Extras { m_key, skip_intro };
+            let p = patch_exe(&src, &entries, extras).expect("patch");
+            let v = verify_exe(&p.data, &entries, extras);
+            assert!(v.ok);
+            assert_eq!(v.extras, extras);
             for h in &MENU_HOOKS {
                 let mut j = jmp(h.va, MENU_VA + h.to);
                 j[0] = h.op;

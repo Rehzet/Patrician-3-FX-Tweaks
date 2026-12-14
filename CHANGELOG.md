@@ -6,6 +6,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 
 ## [Unreleased]
 
+### Added
+- **Saltar los vídeos de inicio** (nueva función extra, viene marcada): el juego arranca directamente en el menú, sin el tráiler ni los vídeos de introducción, igual que con `/nointro`, pero sin tener que cambiar cómo se abre el juego (lanzador, acceso directo, Steam o Lutris). Desde la línea de órdenes, `--con-videos` los deja como estaban.
+
 ### Fixed
 - **La pantalla de carga** que sale al cargar o empezar una partida **también usa la resolución elegida**: se amplía sin deformarse, centrada y con bandas negras, como el menú. Antes salía pequeña, a 800 x 600, en la esquina de arriba a la izquierda.
 

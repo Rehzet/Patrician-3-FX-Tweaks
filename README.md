@@ -10,6 +10,7 @@ Qué incluye:
 - **Mapa a pantalla completa** (F12) centrado y sin deformar, con marco negro en pantallas panorámicas.
 - **Carta de navegación** sin el mapa repetido en pantallas anchas.
 - **Tecla M** para abrir y cerrar la carta de navegación interactiva (opcional: puedes no añadirla).
+- **Sin vídeos de inicio:** el juego arranca directamente en el menú, sin el tráiler ni la introducción, se abra como se abra (opcional).
 - **Menú principal a la resolución elegida.** Incluye Opciones, Cargar partida, la configuración de la partida y la pantalla de carga: el menú, que es de 800 x 600, se amplía sin deformarse, centrado y con bandas negras, en lugar de cambiar la pantalla a 800 x 600. Si eliges 800 x 600, el menú queda como el original.
 
 El historial de cambios está en [`CHANGELOG.md`](CHANGELOG.md).
@@ -39,7 +40,7 @@ El historial de cambios está en [`CHANGELOG.md`](CHANGELOG.md).
       - En Windows suele ser `C:\Program Files (x86)\Patrician III - Imperio de los Mares`.
       - Con Wine, algo como `~/.wine/drive_c/Program Files (x86)/Patrician III - Imperio de los Mares`.
    2. **Marca las resoluciones** que quieres en el menú del juego. También puedes añadir una a mano (ancho y alto). 800 x 600 siempre se queda la primera.
-   3. En **Funciones extra**, deja marcada o desmarca la **tecla M**. Viene marcada.
+   3. En **Funciones extra**, deja marcadas o desmarca la **tecla M** y **Saltar los vídeos de inicio**. Las dos vienen marcadas.
    4. Pulsa **Instalar en el juego**.
 4. **Abre el juego**, ve a **Opciones → Resolución de pantalla** y elige con − / +. La resolución se aplica al empezar o cargar una partida, o al momento si la cambias dentro de una partida.
 
@@ -72,7 +73,7 @@ patrician3-resoluciones --instalar "<carpeta del juego>" --sin-tecla-m
 patrician3-resoluciones --restaurar "<carpeta del juego>"
 ```
 
-`--sin-tecla-m` instala el mod sin la tecla M.
+`--sin-tecla-m` instala el mod sin la tecla M. `--con-videos` deja los vídeos de inicio como en el original.
 
 ### Compilarlo tú (opcional)
 
@@ -86,7 +87,7 @@ El programa queda en `target/release/`. Cada versión etiquetada (`v*`) se compi
 
 ## Qué cambia en el juego
 
-- **`Patrician3.exe`**: código nuevo para el menú ampliado, el ajuste de la interfaz, el mapa y la tecla M (si la eliges), guardado en un hueco vacío del propio programa.
+- **`Patrician3.exe`**: código nuevo para el menú ampliado, el ajuste de la interfaz, el mapa, la tecla M y el salto de los vídeos de inicio (si los eliges), guardado en un hueco vacío del propio programa.
 - **Archivos sueltos `scripts/` e `images/`** junto al programa: el juego los lee antes que los de su archivo empaquetado `p2arch0_spa.cpr`. La herramienta los genera a partir de los originales de ese archivo.
 - **`activar_resoluciones.reg`**: por si alguna profundidad de color aparece desactivada en el menú. Doble clic en Windows; con Wine, `wine regedit activar_resoluciones.reg`.
 

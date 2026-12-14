@@ -2,10 +2,11 @@
 target/
 .cargo/
 # self-test and screenshot output written by the checks
-salida/
-shots/
-originales/
+salida
+shots
+originales
 
 # local game files and files made from them: never published
-mod/
-pruebas/
+# (no trailing slash: also ignored when they are symlinks)
+mod
+pruebas

@@ -1,7 +1,7 @@
 //! The tool's window: game folder (mandatory), resolution list, install / restore,
 //! the crash warning and a log. Also runs the checks (--screenshot, --self-test).
 
-use crate::patcher::{self, r, Outcome, Res};
+use crate::patcher::{self, r, Extras, Outcome, Res};
 use crate::{Args, WARNING};
 use eframe::egui::{
     self, text::LayoutJob, Color32, CornerRadius, FontId, Margin, RichText, ScrollArea, TextFormat, Vec2,
@@ -33,6 +33,7 @@ type LogLine = Vec<(String, Color32)>;
 
 pub struct App {
     entries: Vec<Res>,
+    extras: Extras,
     game_dir: Option<PathBuf>,
     /// the list the person picks from: (size, selected)
     items: Vec<(Res, bool)>,
@@ -49,6 +50,7 @@ pub struct App {
     drawn_warning: bool,
     drawn_install: bool,
     drawn_restore: bool,
+    drawn_extras: bool,
 }
 
 /// Usual places a local install ends up (Windows, or Wine on Linux). Only a suggestion:
@@ -96,6 +98,7 @@ impl App {
         add_symbol_fonts(&cc.egui_ctx);
         let mut app = App {
             entries: a.entries.unwrap_or_else(|| patcher::DEFAULT_ENTRIES.to_vec()),
+            extras: a.extras,
             game_dir: None,
             items: Vec::new(),
             spin_w: 1920,
@@ -110,6 +113,7 @@ impl App {
             drawn_warning: false,
             drawn_install: false,
             drawn_restore: false,
+            drawn_extras: false,
         };
         app.fill_list();
         app.log.push(vec![
@@ -164,8 +168,10 @@ impl App {
         self.game_dir = Some(path.to_path_buf());
         self.log.push(plain(format!("Carpeta del juego: {}", path.display()), LOG_TEXT));
         if patcher::is_installed(path) {
+            // start from the optional features already in the game
+            self.extras = patcher::installed_extras(&patcher::read(&path.join("Patrician3.exe")));
             self.log.push(plain(
-                "Esta carpeta ya tiene el mod instalado (hay copia de seguridad). Puedes reinstalar con otra lista o restaurar los originales.",
+                "Esta carpeta ya tiene el mod instalado (hay copia de seguridad). Puedes reinstalar con otra lista u otras funciones extra, o restaurar los originales.",
                 LOG_TEXT,
             ));
         }
@@ -188,12 +194,13 @@ impl App {
         };
         self.log.push(plain("", LOG_TEXT));
         self.log.push(plain("Instalando…", LOG_BOLD));
-        let r = patcher::install(&dir, &self.entries);
+        let r = patcher::install(&dir, &self.entries, self.extras);
         self.log_result(&r);
         if r.ok {
+            let m_key = if self.extras.m_key { " La tecla M abre la carta de navegación." } else { "" };
             self.log.push(vec![
                 ("Hecho.".into(), GREEN),
-                (" En el juego, Opciones → Resolución de pantalla: los botones − y + recorren toda la lista. Se aplica al empezar o cargar una partida. La tecla M abre la carta de navegación.".into(), GREEN),
+                (format!(" En el juego, Opciones → Resolución de pantalla: los botones − y + recorren toda la lista. Se aplica al empezar o cargar una partida.{}", m_key), GREEN),
             ]);
             self.log.push(plain(WARNING, ORANGE));
         }
@@ -319,7 +326,14 @@ impl App {
             }
         });
 
-        Self::heading(ui, "3. Instalar o deshacer");
+        Self::heading(ui, "3. Funciones extra");
+        ui.checkbox(
+            &mut self.extras.m_key,
+            RichText::new("Tecla M: abre y cierra la carta de navegación (como hacer clic en el minimapa)").color(TEXT),
+        );
+        self.drawn_extras = true;
+
+        Self::heading(ui, "4. Instalar o deshacer");
         Self::label(
             ui,
             &format!(
@@ -430,7 +444,7 @@ impl App {
         let mut detail = "sin carpeta de prueba (falta originales/)".to_string();
         if let Some(t) = tg.clone() {
             let r = self.install();
-            let v = patcher::verify_exe(&patcher::read(&t.join("Patrician3.exe")), &self.entries);
+            let v = patcher::verify_exe(&patcher::read(&t.join("Patrician3.exe")), &self.entries, self.extras);
             let m = patcher::read_manifest(&t);
             let backup_exe = patcher::sha256(&patcher::read(&t.join(patcher::BACKUP_DIR).join("Patrician3.exe")));
             let accel = String::from_utf8_lossy(&patcher::read(&t.join("scripts").join("accelMap.ini"))).into_owned();
@@ -444,29 +458,38 @@ impl App {
                 && backup_exe == original_exe
                 && patcher::ini_value(&accel, "SCREEN9", "Size") == "3440 1440"
                 && map.map(|b| b.w) == Some(3440);
+            // reinstall with the M key unticked: the game keeps its own bytes there
+            self.extras.m_key = false;
+            let r2 = self.install();
+            let exe2 = patcher::read(&t.join("Patrician3.exe"));
+            let v2 = patcher::verify_exe(&exe2, &self.entries, self.extras);
+            let without_m = r2.ok && v2.ok && !patcher::installed_extras(&exe2).m_key;
+            self.extras.m_key = true;
             let rr = self.restore();
             let back = patcher::sha256(&patcher::read(&t.join("Patrician3.exe")));
             let restored = rr.ok
                 && back == original_exe
                 && !t.join("images").join("Vollansichtskarte_3440x1440.bmp").exists()
                 && !patcher::is_installed(&t);
-            ok = installed && restored;
+            ok = installed && v.extras.m_key && without_m && restored;
             detail = format!(
-                "instalado con copia de seguridad ({} archivos en la lista, exe original guardado: {}), {} entradas en el menú; restaurado: exe original {}, archivos añadidos borrados {}",
+                "instalado con copia de seguridad ({} archivos en la lista, exe original guardado: {}), {} entradas en el menú, tecla M {}; reinstalado sin tecla M: {}; restaurado: exe original {}, archivos añadidos borrados {}",
                 m.len(),
                 backup_exe == original_exe,
                 v.count,
+                v.extras.m_key,
+                without_m,
                 back == original_exe,
                 restored
             );
         }
         steps.push(serde_json::json!({"step": "act", "passed": ok, "detail": detail}));
 
-        let hud_ok = self.drawn_warning && self.drawn_install && self.drawn_restore;
+        let hud_ok = self.drawn_extras && self.drawn_warning && self.drawn_install && self.drawn_restore;
         steps.push(serde_json::json!({
             "step": "hud",
             "passed": hud_ok,
-            "detail": "aviso de resoluciones incompatibles, carpeta, lista, Instalar y Restaurar",
+            "detail": "aviso de resoluciones incompatibles, carpeta, lista, funciones extra, Instalar y Restaurar",
         }));
 
         if let Some(path) = self.test.take() {
@@ -479,6 +502,7 @@ impl App {
         // back to a clean window for the picture
         self.game_dir = None;
         self.entries = patcher::DEFAULT_ENTRIES.to_vec();
+        self.extras = Extras::default();
         self.fill_list();
     }
 

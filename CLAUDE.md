@@ -10,7 +10,7 @@ queda nada de él.
 
 - `src/main.rs`: argumentos (`--instalar`, `--restaurar`, `--resoluciones`, `--self-test`, `--screenshot`) y arranque de la ventana.
 - `src/ui.rs`: la ventana, la autoprueba y la captura.
-- `src/patcher.rs`: todo el parcheo. Exe (`HOOKS`, `SITES`, `SMALL_PATCHES`, `MENU_HOOKS`), `.ini`/`.bmp`, lectura de `p2arch0_spa.cpr`, copia de seguridad (`respaldo_resoluciones/` + `manifiesto.txt`), instalación y restauración.
+- `src/patcher.rs`: todo el parcheo. Exe (`HOOKS`, `SITES`, `SMALL_PATCHES`, `MENU_HOOKS`, y `M_KEY_PATCHES`, opcional según `Extras`), `.ini`/`.bmp`, lectura de `p2arch0_spa.cpr`, copia de seguridad (`respaldo_resoluciones/` + `manifiesto.txt`), instalación y restauración.
 - `asm/cave.S`, `asm/menu.S`: código x86 nuevo. `asm/*.hex` son sus bytes ya ensamblados; se incluyen con `include_str!`. Los `.py` son prototipos antiguos y no se usan.
 - `DOCUMENTACION_TECNICA.md`: cómo funciona el juego y qué bytes cambian (direcciones, funciones de Ghidra). Leer solo el apartado que haga falta: es largo.
 - `MECHANICS.md`: resumen de reglas y valores. `CHANGELOG.md`: historial.
@@ -41,9 +41,12 @@ las etiquetas, los desplazamientos `to` de `HOOKS`. Ver DOCUMENTACION_TECNICA.md
 - Textos para la persona (ventana, registro, README, CHANGELOG, docs) en español.
   Comentarios del código en inglés, como el resto del código.
 - Anotar en `CHANGELOG.md` (`[Unreleased]`) los cambios que note la persona usuaria.
+- **Las funcionalidades nuevas se hacen en una rama propia** (por ejemplo `funcion/<nombre>`)
+  creada desde `main`, nunca con commits directos en `main`. Se integran con un pull request.
 
 ## Versiones
 
 `.github/workflows/compilar.yml` compila Windows y Linux en cada push a `main`. Una etiqueta
-`v*` crea la *Release* con los dos programas: subir `version` en `Cargo.toml`, pasar
+`v*` crea la *Release* con los dos programas. Las versiones se sacan siempre desde `main`, después
+de integrar las ramas: subir `version` en `Cargo.toml`, pasar
 `[Unreleased]` a la versión en el CHANGELOG, commit, `git tag vX.Y.Z` y push con `--tags`.

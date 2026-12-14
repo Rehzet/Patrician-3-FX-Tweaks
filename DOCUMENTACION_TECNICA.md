@@ -687,6 +687,14 @@ La persona quería que M abriera la **carta de navegación** (la vista interacti
   - una tercera M la abre de nuevo.
   - El `.exe` de la herramienta es idéntico byte a byte al probado.
 
+### 25.5 La tecla M es opcional
+- Los dos desvíos de la tecla M (0x44B0EA y 0x428A43) están aparte, en `M_KEY_PATCHES`, y solo se escriben si la persona marca la casilla «Tecla M» (o si no usa `--sin-tecla-m`).
+- `mkey_open` y `mkey_close` siguen en el código nuevo aunque no se use la tecla: sin los desvíos nadie salta a ellos, y así el resto de las direcciones no cambia.
+- Sin la tecla M, esos dos sitios conservan los bytes originales (`a0 2b 27 6e 00`), y `verify_exe` lo comprueba.
+- Al elegir una carpeta con el mod instalado, `installed_extras` lee el `.exe` para marcar o desmarcar la casilla según lo que tenga.
+- Reinstalar siempre parte del `.exe` original guardado en la copia de seguridad, así que se puede quitar o volver a poner la tecla M sin restaurar antes.
+- La autoprueba instala con la tecla M, reinstala sin ella y restaura.
+
 ## 26. Herramienta para cualquier persona: carpeta del juego, copia de seguridad obligatoria y restauración
 
 El repositorio ya no lleva archivos del juego. La herramienta los lee de la instalación de cada persona:

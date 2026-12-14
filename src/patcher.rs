@@ -98,7 +98,7 @@ pub struct Small {
 
 /// Every width other than 800 takes the large (1280) layout, which the new code
 /// fits to the real size.
-pub const SMALL_PATCHES: [Small; 17] = [
+pub const SMALL_PATCHES: [Small; 15] = [
     Small { va: 0x4506b0, orig: "3d00040000", new: "3dffffffff", what: "FUN_00450620: sin diseño 1024" },
     Small { va: 0x4506c0, orig: "0f85ff010000", new: "909090909090", what: "FUN_00450620: diseño grande para cualquier ancho" },
     Small { va: 0x450bd5, orig: "3d00040000", new: "3dffffffff", what: "FUN_00450bc0: sin diseño 1024" },
@@ -111,10 +111,6 @@ pub const SMALL_PATCHES: [Small; 17] = [
     // a black margin for wide screens
     Small { va: 0x4751f8, orig: "e883b3f9ff", new: "e8c6782a00", what: "carta de navegación: límite de desplazamiento (FUN_00475xxx)" },
     Small { va: 0x4760e7, orig: "e894a4f9ff", new: "e8d7692a00", what: "carta de navegación: límite al centrar (0x4760a0)" },
-    // M key: in the game screen it toggles the interactive sea chart (as clicking the sea
-    // minimap does); in the full-screen map it closes it like F12 (mkey_close)
-    Small { va: 0x44b0ea, orig: "a02b276e00", new: "e9071a2d00", what: "tecla M abre o cierra la carta de navegación (como el minimapa, 0x493d77)" },
-    Small { va: 0x428a43, orig: "a02b276e00", new: "e91f412f00", what: "tecla M cierra el mapa a pantalla completa (como F12)" },
     // full-screen map: the three places that turn world coordinates into screen ones
     // now add the centring offsets that scaleset stores (0x71cbc0..0x71cbd8)
     Small { va: 0x428db0, orig: "dc05d8d46600", new: "dc05c0cb7100", what: "FUN_00428260: x + desplazamiento (barcos)" },
@@ -124,6 +120,33 @@ pub const SMALL_PATCHES: [Small; 17] = [
     Small { va: 0x4284e6, orig: "dd5c2434dd442434", new: "dc05d8cb71009090", what: "FUN_00428260: y + desplazamiento (ciudades)" },
     Small { va: 0x428500, orig: "dd5c2438dd442438", new: "dc05d0cb71009090", what: "FUN_00428260: x + desplazamiento (ciudades)" },
 ];
+
+/// M key (optional): in the game screen it toggles the interactive sea chart (as
+/// clicking the sea minimap does); in the full-screen map it closes it like F12. Its
+/// code (mkey_open / mkey_close) is always in the cave; only these two jumps reach it.
+pub const M_KEY_PATCHES: [Small; 2] = [
+    Small { va: 0x44b0ea, orig: "a02b276e00", new: "e9071a2d00", what: "tecla M abre o cierra la carta de navegación (como el minimapa, 0x493d77)" },
+    Small { va: 0x428a43, orig: "a02b276e00", new: "e91f412f00", what: "tecla M cierra el mapa a pantalla completa (como F12)" },
+];
+
+/// Optional features the person can leave out.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Extras {
+    pub m_key: bool,
+}
+
+impl Default for Extras {
+    fn default() -> Self {
+        Extras { m_key: true }
+    }
+}
+
+/// Which optional features a patched program carries.
+pub fn installed_extras(d: &[u8]) -> Extras {
+    let m_key = d.len() >= FILE_SIZE_113
+        && M_KEY_PATCHES.iter().all(|p| bytes_at(d, p.va, p.new.len() / 2) == hex(p.new).as_slice());
+    Extras { m_key }
+}
 
 /// Main menu at the chosen resolution (asm/menu.S, assembled at 0x71d000 in the 0x1000
 /// bytes the mod adds to the end of .rsrc): setmode +0x0 (entry of FUN_004117a0),
@@ -322,7 +345,7 @@ pub struct Patched {
 }
 
 /// Patches a copy of the program.
-pub fn patch_exe(src: &[u8], entries: &[Res]) -> Result<Patched, String> {
+pub fn patch_exe(src: &[u8], entries: &[Res], extras: Extras) -> Result<Patched, String> {
     let bad = validate(entries);
     if !bad.is_empty() {
         return Err(bad);
@@ -339,7 +362,7 @@ pub fn patch_exe(src: &[u8], entries: &[Res]) -> Result<Patched, String> {
     for s in &SITES {
         checks.push((s.va, s.orig, format!("resolución de la casilla (0x{:x})", s.va)));
     }
-    for p in &SMALL_PATCHES {
+    for p in SMALL_PATCHES.iter().chain(&M_KEY_PATCHES) {
         checks.push((p.va, p.orig, p.what.to_string()));
     }
     checks.push((RESIZE_HOOK_VA, RESIZE_HOOK_ORIG, "rama del diseño grande".to_string()));
@@ -401,6 +424,14 @@ pub fn patch_exe(src: &[u8], entries: &[Res]) -> Result<Patched, String> {
         put(&mut d, p.va, &hex(p.new));
         changes.push(p.what.to_string());
     }
+    if extras.m_key {
+        for p in &M_KEY_PATCHES {
+            put(&mut d, p.va, &hex(p.new));
+            changes.push(p.what.to_string());
+        }
+    } else {
+        changes.push("tecla M: no se añade (elegido así)".into());
+    }
     // 4) data
     put(&mut d, N_VA, &(entries.len() as u32).to_le_bytes());
     for (i, e) in entries.iter().enumerate() {
@@ -434,11 +465,12 @@ pub struct Verified {
     pub labels: Vec<String>,
     pub hooks: usize,
     pub menu: bool,
+    pub extras: Extras,
 }
 
 /// Reads a patched program back on its own terms.
-pub fn verify_exe(d: &[u8], entries: &[Res]) -> Verified {
-    let mut out = Verified { ok: false, count: 0, labels: vec![], hooks: 0, menu: false };
+pub fn verify_exe(d: &[u8], entries: &[Res], extras: Extras) -> Verified {
+    let mut out = Verified { ok: false, count: 0, labels: vec![], hooks: 0, menu: false, extras: installed_extras(d) };
     if d.len() < (RSRC_RAW + 0x8000) as usize {
         return out;
     }
@@ -467,8 +499,12 @@ pub fn verify_exe(d: &[u8], entries: &[Res]) -> Verified {
     out.menu = menu_ok;
     let cave_hex = hex(CAVE_HEX);
     let cave_ok = bytes_at(d, CAVE_VA, cave_hex.len()) == cave_hex.as_slice();
+    // a feature left out keeps the game's own bytes
+    let m_key_clean = M_KEY_PATCHES.iter().all(|p| bytes_at(d, p.va, p.orig.len() / 2) == hex(p.orig).as_slice());
+    let extras_ok = if extras.m_key { out.extras.m_key } else { m_key_clean };
     out.ok = cave_ok
         && menu_ok
+        && extras_ok
         && sizes_ok
         && out.hooks == HOOKS.len()
         && out.count as usize == entries.len()
@@ -1217,7 +1253,7 @@ pub struct Outcome {
 
 /// Builds every file of the mod from the game's own originals, in the order they are
 /// written.
-pub fn build_outputs(g: &mut GameFolder, entries: &[Res], log: &mut Vec<String>) -> Option<Vec<(String, Vec<u8>)>> {
+pub fn build_outputs(g: &mut GameFolder, entries: &[Res], extras: Extras, log: &mut Vec<String>) -> Option<Vec<(String, Vec<u8>)>> {
     let bad = validate(entries);
     if !bad.is_empty() {
         log.push(format!("✗ {}", bad));
@@ -1244,7 +1280,7 @@ pub fn build_outputs(g: &mut GameFolder, entries: &[Res], log: &mut Vec<String>)
     } else {
         log.push("! Este Patrician3.exe no es la copia 1.13 de FX conocida; lo reconozco por su contenido.".into());
     }
-    let p = match patch_exe(&exe, entries) {
+    let p = match patch_exe(&exe, entries, extras) {
         Ok(p) => p,
         Err(e) => {
             log.push(format!("✗ {}", e));
@@ -1316,10 +1352,10 @@ pub fn build_outputs(g: &mut GameFolder, entries: &[Res], log: &mut Vec<String>)
 
 /// Installs the mod into the game folder. Backing up every file it replaces is
 /// mandatory: if the backup can't be made, nothing is written.
-pub fn install(game_dir: &Path, entries: &[Res]) -> Outcome {
+pub fn install(game_dir: &Path, entries: &[Res], extras: Extras) -> Outcome {
     let mut g = GameFolder::new(game_dir);
     let mut log = Vec::new();
-    let Some(outputs) = build_outputs(&mut g, entries, &mut log) else {
+    let Some(outputs) = build_outputs(&mut g, entries, extras, &mut log) else {
         return Outcome { ok: false, log };
     };
     // 1) backup: files not saved yet (a reinstall keeps the first originals)
@@ -1381,12 +1417,13 @@ pub fn install(game_dir: &Path, entries: &[Res]) -> Outcome {
             return Outcome { ok: false, log };
         }
     }
-    let v = verify_exe(&read(&game_dir.join("Patrician3.exe")), entries);
+    let v = verify_exe(&read(&game_dir.join("Patrician3.exe")), entries, extras);
     if !v.ok {
         log.push("✗ La comprobación final del programa falló. Usa «Restaurar originales».".into());
         return Outcome { ok: false, log };
     }
     log.push(format!("✓ Instalado: el menú del juego tendrá {} resoluciones ({}).", v.count, v.labels.join(", ")));
+    log.push(format!("✓ Tecla M para la carta de navegación: {}.", if extras.m_key { "sí" } else { "no" }));
     Outcome { ok: true, log }
 }
 

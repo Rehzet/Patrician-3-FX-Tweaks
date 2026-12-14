@@ -14,13 +14,17 @@ permissions:
 
 jobs:
   build:
+    # short, stable names: the ruleset on main requires these two checks
+    name: Compilar (${{ matrix.name }})
     strategy:
       matrix:
         include:
-          - os: windows-latest
+          - name: Windows
+            os: windows-latest
             built: target/release/patrician3-resoluciones.exe
             asset: patrician3-resoluciones-windows.exe
-          - os: ubuntu-latest
+          - name: Linux
+            os: ubuntu-latest
             built: target/release/patrician3-resoluciones
             asset: patrician3-resoluciones-linux
     runs-on: ${{ matrix.os }}

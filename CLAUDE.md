@@ -41,12 +41,34 @@ las etiquetas, los desplazamientos `to` de `HOOKS`. Ver DOCUMENTACION_TECNICA.md
 - Textos para la persona (ventana, registro, README, CHANGELOG, docs) en español.
   Comentarios del código en inglés, como el resto del código.
 - Anotar en `CHANGELOG.md` (`[Unreleased]`) los cambios que note la persona usuaria.
-- **Las funcionalidades nuevas se hacen en una rama propia** (por ejemplo `funcion/<nombre>`)
-  creada desde `main`, nunca con commits directos en `main`. Se integran con un pull request.
+- **Todo cambio va en su propia rama** creada desde `main` y se integra con un pull request.
+  `main` está protegida (ruleset «Proteger main»): sin push directo ni `--force`, y para
+  integrar tienen que pasar «Compilar (Windows)» y «Compilar (Linux)». Las ramas se borran
+  solas al integrarse.
+
+## Nombres de ramas
+
+`<tipo>/<descripcion>`: tipo en inglés; descripción en español, en minúsculas, con guiones
+y sin tildes ni ñ.
+
+| Tipo | Para qué | Ejemplo |
+|---|---|---|
+| `feat/` | funcionalidad nueva | `feat/tecla-m-opcional` |
+| `fix/` | corrección de un error | `fix/mapa-ultrapanoramico` |
+| `docs/` | solo documentación | `docs/readme-wine` |
+| `ci/` | workflows de GitHub Actions | `ci/nombres-comprobaciones` |
+| `refactor/` | reorganizar código sin cambiar lo que hace | `refactor/patcher-extras` |
+| `chore/` | mantenimiento (dependencias, limpieza) | `chore/actualizar-eframe` |
+| `release/` | preparar una versión | `release/v2.3.0` |
 
 ## Versiones
 
-`.github/workflows/compilar.yml` compila Windows y Linux en cada push a `main`. Una etiqueta
-`v*` crea la *Release* con los dos programas. Las versiones se sacan siempre desde `main`, después
-de integrar las ramas: subir `version` en `Cargo.toml`, pasar
-`[Unreleased]` a la versión en el CHANGELOG, commit, `git tag vX.Y.Z` y push con `--tags`.
+`.github/workflows/compilar.yml` compila Windows y Linux en cada push a `main` y en cada pull
+request. Una etiqueta `v*` crea la *Release* con los dos programas. Para sacar una versión:
+
+1. Rama `release/vX.Y.Z` desde `main`: subir `version` en `Cargo.toml` (y `Cargo.lock`) y pasar
+   `[Unreleased]` a `[X.Y.Z] - <fecha>` en el CHANGELOG, con su enlace de comparación. PR.
+2. Integrado el PR, `git tag -a vX.Y.Z` sobre `main` y `git push origin vX.Y.Z` (las etiquetas
+   no las bloquea el ruleset).
+3. Al terminar la compilación, poner como notas de la *Release* la entrada del CHANGELOG
+   (`gh release edit vX.Y.Z --notes-file …`).

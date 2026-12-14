@@ -1251,6 +1251,17 @@ pub struct Outcome {
     pub log: Vec<String>,
 }
 
+/// Whether the mod can be installed in this game folder: its original program (or the
+/// one saved by an earlier install) must take every change. Err holds the reason.
+pub fn check_game(game_dir: &Path) -> Result<(), String> {
+    let mut g = GameFolder::new(game_dir);
+    let exe = g.original_exe();
+    if exe.is_empty() {
+        return Err("Este Patrician3.exe ya está modificado por otro mod y no hay copia de seguridad.".into());
+    }
+    patch_exe(&exe, &DEFAULT_ENTRIES, Extras::default()).map(|_| ())
+}
+
 /// Builds every file of the mod from the game's own originals, in the order they are
 /// written.
 pub fn build_outputs(g: &mut GameFolder, entries: &[Res], extras: Extras, log: &mut Vec<String>) -> Option<Vec<(String, Vec<u8>)>> {

@@ -35,11 +35,13 @@ pub struct App {
     entries: Vec<Res>,
     extras: Extras,
     game_dir: Option<PathBuf>,
+    /// why the chosen (or searched) folder can't be used, shown in red under step 1
+    folder_problem: Option<String>,
     /// the list the person picks from: (size, selected)
     items: Vec<(Res, bool)>,
-    spin_w: u32,
-    spin_h: u32,
-    suggest: Option<PathBuf>,
+    /// the two fields for a resolution of the person's own: width x height
+    custom_w: String,
+    custom_h: String,
     log: Vec<LogLine>,
     // checks
     shot: Option<PathBuf>,
@@ -53,8 +55,8 @@ pub struct App {
     drawn_extras: bool,
 }
 
-/// Usual places a local install ends up (Windows, or Wine on Linux). Only a suggestion:
-/// the person always confirms the folder.
+/// Usual places a local install ends up (Windows, or Wine on Linux), searched when the
+/// person asks for it.
 fn game_candidates() -> Vec<PathBuf> {
     let names = [
         "Patrician III - Imperio de los Mares", "Patrician III", "Patrician 3", "FX Interactive/Patrician III",
@@ -100,10 +102,10 @@ impl App {
             entries: a.entries.unwrap_or_else(|| patcher::DEFAULT_ENTRIES.to_vec()),
             extras: a.extras,
             game_dir: None,
+            folder_problem: None,
             items: Vec::new(),
-            spin_w: 1920,
-            spin_h: 1080,
-            suggest: find_installed_game(),
+            custom_w: String::new(),
+            custom_h: String::new(),
             log: Vec::new(),
             shot: a.shot,
             test: a.test,
@@ -149,6 +151,42 @@ impl App {
         self.fill_list();
     }
 
+    /// The resolution typed in the two fields, if both numbers are in range.
+    fn custom_res(&self) -> Option<Res> {
+        let w = self.custom_w.parse::<u32>().ok().filter(|w| (patcher::MIN_W..=patcher::MAX_W).contains(w))?;
+        let h = self.custom_h.parse::<u32>().ok().filter(|h| (patcher::MIN_H..=patcher::MAX_H).contains(h))?;
+        Some(r(w, h))
+    }
+
+    fn add_custom(&mut self) {
+        if let Some(v) = self.custom_res() {
+            self.add_resolution(v.w, v.h);
+            self.custom_w.clear();
+            self.custom_h.clear();
+        }
+    }
+
+    /// One number field: digits only, centred, red once it is left with a number out of
+    /// range. Returns true when Enter was pressed in it.
+    fn number_field(ui: &mut egui::Ui, text: &mut String, hint: &str, min: u32, max: u32) -> bool {
+        let id = ui.make_persistent_id(hint);
+        let focused = ui.memory(|m| m.has_focus(id));
+        let bad = !text.is_empty() && !focused && !text.parse::<u32>().map(|v| (min..=max).contains(&v)).unwrap_or(false);
+        let resp = ui.add(
+            egui::TextEdit::singleline(text)
+                .id(id)
+                .hint_text(hint)
+                .char_limit(4)
+                .desired_width(64.0)
+                .align(egui::Align2::CENTER_CENTER)
+                .text_color_opt(bad.then_some(RED)),
+        );
+        if resp.changed() {
+            text.retain(|c| c.is_ascii_digit());
+        }
+        resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
+    }
+
     /// Pick exactly these sizes (besides 800 x 600), as a person would in the list.
     fn choose(&mut self, sizes: &[Res]) {
         for (v, s) in &mut self.items {
@@ -159,14 +197,18 @@ impl App {
 
     fn choose_game_dir(&mut self, path: &Path) {
         if !path.join("Patrician3.exe").is_file() {
-            self.log.push(plain(
-                format!("En «{}» no está Patrician3.exe. Elige la carpeta donde está instalado el juego.", path.display()),
-                RED,
-            ));
+            let msg = format!("En «{}» no está Patrician3.exe. Elige la carpeta donde está instalado el juego.", path.display());
+            self.log.push(plain(msg.clone(), RED));
+            self.game_dir = None;
+            self.folder_problem = Some(msg);
             return;
         }
         self.game_dir = Some(path.to_path_buf());
-        self.log.push(plain(format!("Carpeta del juego: {}", path.display()), LOG_TEXT));
+        self.folder_problem = patcher::check_game(path).err();
+        match &self.folder_problem {
+            None => self.log.push(plain(format!("✓ Carpeta del juego: {}", path.display()), GREEN)),
+            Some(e) => self.log.push(plain(format!("✗ {} ({})", e, path.display()), RED)),
+        }
         if patcher::is_installed(path) {
             // start from the optional features already in the game
             self.extras = patcher::installed_extras(&patcher::read(&path.join("Patrician3.exe")));
@@ -247,7 +289,7 @@ impl App {
             ui.set_width(ui.available_width());
             ui.add(egui::Label::new(RichText::new(&warning).color(WARN_TEXT)).wrap());
         });
-        self.drawn_warning = warning.contains("crashea");
+        self.drawn_warning = warning.contains("se cierre de golpe");
 
         let body_h = ui.available_height();
         Self::panel(PANEL).show(ui, |ui| {
@@ -260,13 +302,34 @@ impl App {
         });
     }
 
+    /// Step 1's box: which game folder is in use and whether the mod can go there.
+    fn folder_status(&mut self, ui: &mut egui::Ui) {
+        Self::panel(LOG_BG).inner_margin(Margin::symmetric(10, 8)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 4.0;
+            if let Some(problem) = &self.folder_problem {
+                ui.add(egui::Label::new(RichText::new(format!("❌ {}", problem)).size(15.0).color(RED)).wrap());
+                if let Some(d) = &self.game_dir {
+                    ui.add(egui::Label::new(RichText::new(d.display().to_string()).color(TEXT)).wrap());
+                }
+            } else if let Some(d) = &self.game_dir {
+                ui.label(RichText::new("✔ Patrician III 1.13 (FX) listo").size(15.0).color(GREEN));
+                ui.add(egui::Label::new(RichText::new(d.display().to_string()).color(TEXT)).wrap());
+                let mod_state = if self.installed() {
+                    "Con el mod instalado: puedes reinstalar con otros ajustes o restaurar los originales."
+                } else {
+                    "Todavía sin el mod."
+                };
+                ui.label(RichText::new(mod_state).color(LOG_TEXT));
+            } else {
+                Self::label(ui, "Todavía no has elegido la carpeta del juego (la que contiene Patrician3.exe).");
+            }
+        });
+    }
+
     fn steps(&mut self, ui: &mut egui::Ui) {
         Self::heading(ui, "1. Carpeta del juego (obligatorio)");
-        let folder = match &self.game_dir {
-            None => "Todavía no has elegido la carpeta del juego (la que contiene Patrician3.exe).".to_string(),
-            Some(d) => format!("{}{}", d.display(), if self.installed() { "   · mod instalado" } else { "" }),
-        };
-        Self::label(ui, &folder);
+        self.folder_status(ui);
         ui.horizontal(|ui| {
             if ui.button("Elegir carpeta del juego…").clicked() {
                 if let Some(p) = rfd::FileDialog::new()
@@ -276,9 +339,15 @@ impl App {
                     self.choose_game_dir(&p);
                 }
             }
-            if let Some(found) = self.suggest.clone() {
-                if ui.button("Usar la que he encontrado").on_hover_text(found.display().to_string()).clicked() {
-                    self.choose_game_dir(&found);
+            if ui.button("Buscar automáticamente").clicked() {
+                match find_installed_game() {
+                    Some(found) => self.choose_game_dir(&found),
+                    None => {
+                        let msg = "No he encontrado el juego en los sitios habituales. Elige la carpeta a mano con «Elegir carpeta del juego…».";
+                        self.log.push(plain(msg, RED));
+                        self.game_dir = None;
+                        self.folder_problem = Some(msg.into());
+                    }
                 }
             }
         });
@@ -318,11 +387,21 @@ impl App {
             self.list_changed();
         }
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Otra:").color(TEXT));
-            ui.add(egui::DragValue::new(&mut self.spin_w).range(patcher::MIN_W..=patcher::MAX_W).prefix("Ancho "));
-            ui.add(egui::DragValue::new(&mut self.spin_h).range(patcher::MIN_H..=patcher::MAX_H).prefix("Alto "));
-            if ui.button("Añadir a la lista").clicked() {
-                self.add_resolution(self.spin_w, self.spin_h);
+            ui.label(RichText::new("Nueva resolución:").color(TEXT));
+            let enter_w = Self::number_field(ui, &mut self.custom_w, "ancho", patcher::MIN_W, patcher::MAX_W);
+            ui.label(RichText::new("×").size(16.0).color(TEXT));
+            let enter_h = Self::number_field(ui, &mut self.custom_h, "alto", patcher::MIN_H, patcher::MAX_H);
+            let add = ui
+                .add_enabled(self.custom_res().is_some(), egui::Button::new("Añadir a la lista"))
+                .on_disabled_hover_text(format!(
+                    "Ancho de {} a {} y alto de {} a {}",
+                    patcher::MIN_W,
+                    patcher::MAX_W,
+                    patcher::MIN_H,
+                    patcher::MAX_H
+                ));
+            if add.clicked() || enter_w || enter_h {
+                self.add_custom();
             }
         });
 
@@ -342,11 +421,13 @@ impl App {
             ),
         );
         let bad = patcher::validate(&self.entries);
-        let can_install = bad.is_empty() && self.game_dir.is_some();
+        let can_install = bad.is_empty() && self.game_dir.is_some() && self.folder_problem.is_none();
         let install_text = if !bad.is_empty() {
             bad
         } else if self.game_dir.is_none() {
             "Elige primero la carpeta del juego".to_string()
+        } else if self.folder_problem.is_some() {
+            "Elige otra carpeta del juego".to_string()
         } else {
             "Instalar en el juego".to_string()
         };
@@ -427,16 +508,38 @@ impl App {
         let tg = Self::make_test_game();
         let original_exe = tg.as_ref().map(|t| patcher::sha256(&patcher::read(&t.join("Patrician3.exe")))).unwrap_or_default();
         // move: choose the game folder and a set of resolutions, as a person would
+        // a folder without the game first: red, nothing chosen
+        if let Some(t) = &tg {
+            self.choose_game_dir(&t.join("scripts"));
+        }
+        let wrong_folder_ok = self.game_dir.is_none() && self.folder_problem.is_some();
         if let Some(t) = &tg {
             self.choose_game_dir(t);
         }
+        let folder_ok = wrong_folder_ok && self.folder_problem.is_none();
+        // a resolution of their own, typed in the two fields (one out of range first)
+        self.custom_w = "500".into();
+        self.custom_h = "950".into();
+        let rejected = self.custom_res().is_none();
+        self.custom_w = "1700".into();
+        self.add_custom();
+        let custom_ok = rejected
+            && self.entries.contains(&r(1700, 950))
+            && self.items.iter().any(|(v, s)| *v == r(1700, 950) && *s)
+            && self.custom_w.is_empty()
+            && self.custom_h.is_empty();
         self.choose(&[r(1280, 720), r(1366, 768), r(1600, 900), r(1920, 1080), r(2560, 1440), r(3440, 1440)]);
         let labels = patcher::menu_labels(&self.entries);
         let can_install = patcher::validate(&self.entries).is_empty() && self.game_dir.is_some();
         steps.push(serde_json::json!({
             "step": "move",
-            "passed": tg.is_some() && self.game_dir == tg && self.entries.len() == 7 && labels.get(6).map(|s| s.as_str()) == Some("3440 x 1440") && can_install,
-            "detail": format!("eligió la carpeta del juego de prueba y 6 resoluciones; menú: {}", labels.join(", ")),
+            "passed": custom_ok && folder_ok && tg.is_some() && self.game_dir == tg && self.entries.len() == 7 && labels.get(6).map(|s| s.as_str()) == Some("3440 x 1440") && can_install,
+            "detail": format!(
+                "escribió 500 × 950 (rechazada) y 1700 × 950 (añadida: {}); carpeta sin el juego rechazada y carpeta del juego de prueba aceptada: {}; eligió 6 resoluciones; menú: {}",
+                custom_ok,
+                folder_ok,
+                labels.join(", ")
+            ),
         }));
 
         // act: install (mandatory backup), check the game files, then restore the originals
@@ -501,6 +604,7 @@ impl App {
         }
         // back to a clean window for the picture
         self.game_dir = None;
+        self.folder_problem = None;
         self.entries = patcher::DEFAULT_ENTRIES.to_vec();
         self.extras = Extras::default();
         self.fill_list();

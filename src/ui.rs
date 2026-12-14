@@ -226,7 +226,7 @@ impl App {
             // start from the optional features already in the game
             self.extras = patcher::installed_extras(&patcher::read(&path.join("Patrician3.exe")));
             self.log.push(plain(
-                "Esta carpeta ya tiene el mod instalado (hay copia de seguridad). Puedes reinstalar con otra lista u otras funciones extra, o restaurar los originales.",
+                "Esta carpeta ya tiene el mod instalado. Puedes reinstalar con otra lista u otras funciones extra, o restaurar los originales.",
                 LOG_TEXT,
             ));
         }
@@ -353,18 +353,18 @@ impl App {
                 };
                 ui.label(RichText::new(mod_state).color(LOG_TEXT));
             } else {
-                Self::label(ui, "Todavía no has elegido la carpeta del juego (la que contiene Patrician3.exe).");
+                Self::label(ui, "Todavía no has elegido la carpeta del juego.");
             }
         });
     }
 
     fn steps(&mut self, ui: &mut egui::Ui) {
-        Self::heading(ui, "Carpeta del juego (obligatorio)");
+        Self::heading(ui, "Carpeta del juego");
         self.folder_status(ui);
         ui.horizontal(|ui| {
             if ui.button("Elegir carpeta del juego…").clicked() {
                 if let Some(p) = rfd::FileDialog::new()
-                    .set_title("Elige la carpeta del juego (donde está Patrician3.exe)")
+                    .set_title("Elige la carpeta del juego")
                     .pick_folder()
                 {
                     self.choose_game_dir(&p);
@@ -429,11 +429,11 @@ impl App {
         Self::heading(ui, "Funciones extra");
         ui.checkbox(
             &mut self.extras.m_key,
-            RichText::new("Tecla M: abre y cierra la carta de navegación (como hacer clic en el minimapa)").color(TEXT),
+            RichText::new("Tecla M: abre y cierra la carta de navegación").color(TEXT),
         );
         ui.checkbox(
             &mut self.extras.skip_intro,
-            RichText::new("Saltar los vídeos de inicio (el tráiler y la introducción)").color(TEXT),
+            RichText::new("Saltar los vídeos de inicio").color(TEXT),
         );
         self.drawn_extras = true;
 

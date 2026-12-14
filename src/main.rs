@@ -3,7 +3,7 @@
 // files from it, always backs up what it replaces, installs, and can restore.
 //
 // One native program, nothing else to install. Command line (optional):
-//   --instalar <carpeta del juego> [--resoluciones 1280x720,1920x1080,...]
+//   --instalar <carpeta del juego> [--resoluciones 1280x720,1920x1080,...] [--sin-tecla-m]
 //   --restaurar <carpeta del juego>
 //   --screenshot <archivo.png>   --self-test <archivo.json>   (checks)
 #![cfg_attr(windows, windows_subsystem = "windows")]
@@ -11,7 +11,7 @@
 mod patcher;
 mod ui;
 
-use patcher::Res;
+use patcher::{Extras, Res};
 use std::path::{Path, PathBuf};
 
 pub const WARNING: &str = "Atención: si en el juego eliges una resolución que tu pantalla o tu tarjeta gráfica no admiten, el juego se cierra de golpe (crashea) al empezar o cargar la partida. Elige solo resoluciones que tu monitor pueda mostrar. Si te pasa, abre el juego, entra en Opciones desde el menú principal y elige otra resolución antes de cargar.";
@@ -24,6 +24,7 @@ pub struct Args {
     pub install: Option<PathBuf>,
     pub restore: Option<PathBuf>,
     pub entries: Option<Vec<Res>>,
+    pub extras: Extras,
 }
 
 /// A relative path means the caller's folder.
@@ -39,6 +40,11 @@ fn parse_args() -> Args {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut a = Args::default();
     for i in 0..args.len() {
+        // flags without a value
+        if args[i] == "--sin-tecla-m" {
+            a.extras.m_key = false;
+            continue;
+        }
         if i + 1 >= args.len() {
             break;
         }
@@ -83,7 +89,7 @@ fn run_cli(a: &Args) -> i32 {
     attach_console();
     let entries = a.entries.clone().unwrap_or_else(|| patcher::DEFAULT_ENTRIES.to_vec());
     let r = if let Some(dir) = &a.install {
-        patcher::install(dir, &entries)
+        patcher::install(dir, &entries, a.extras)
     } else {
         patcher::restore(a.restore.as_deref().unwrap_or(Path::new(".")))
     };

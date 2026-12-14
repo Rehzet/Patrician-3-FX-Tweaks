@@ -6,6 +6,11 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 
 ## [Unreleased]
 
+### Added
+- Sección **Funciones extra** en la ventana, con una casilla para elegir si se añade la **tecla M** (abrir y cerrar la carta de navegación). Viene marcada, como hasta ahora.
+  - Si el mod ya está instalado, la casilla muestra lo que tiene el juego. Para quitar o poner la tecla M, cambia la casilla y vuelve a instalar.
+  - En la línea de órdenes, `--sin-tecla-m`.
+
 ## [2.1.0] - 2026-12-14
 
 ### Changed

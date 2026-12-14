@@ -3,8 +3,8 @@
 # instalación real. La copia desaparece al reiniciar o con «borrar».
 #
 #   dev/juego-prueba.sh crear [--rehacer]   copia el juego en RAM
-#   dev/juego-prueba.sh mod [opciones]      instala el mod en la copia con el programa
-#                                           compilado (p. ej. --resoluciones 1920x1080 --sin-tecla-m)
+#   dev/juego-prueba.sh mod [opciones]      compila la herramienta si hay cambios e instala el mod
+#                                           en la copia (p. ej. --resoluciones 1920x1080 --sin-tecla-m)
 #   dev/juego-prueba.sh restaurar           deja la copia sin el mod
 #   dev/juego-prueba.sh jugar               arranca la copia con Wine
 #   dev/juego-prueba.sh estado              dónde está, cuánto ocupa y si tiene el mod
@@ -31,11 +31,10 @@ necesita_copia() {
     hay_copia || error "No hay copia en $P3_PRUEBA. Créala con: $0 crear"
 }
 
+# always build: with no changes cargo finishes in under a second, and a stale program
+# would test old code without saying so
 necesita_programa() {
-    if [[ ! -x "$PROGRAMA" ]]; then
-        echo "Compilando la herramienta…"
-        (cd "$REPO" && cargo build --release --locked)
-    fi
+    (cd "$REPO" && cargo build --release --locked --quiet) || error "No se pudo compilar la herramienta."
 }
 
 crear() {

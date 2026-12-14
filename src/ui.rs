@@ -2,7 +2,7 @@
 //! the crash warning and a log. Also runs the checks (--screenshot, --self-test).
 
 use crate::patcher::{self, r, Extras, Outcome, Res};
-use crate::{Args, WARNING};
+use crate::{display, Args, WARNING};
 use eframe::egui::{
     self, text::LayoutJob, Color32, CornerRadius, FontId, Margin, RichText, ScrollArea, TextFormat, Vec2,
 };
@@ -38,6 +38,8 @@ type LogLine = Vec<(String, Color32)>;
 
 pub struct App {
     entries: Vec<Res>,
+    /// the sizes this screen accepts (None: couldn't be read)
+    modes: Option<Vec<Res>>,
     extras: Extras,
     game_dir: Option<PathBuf>,
     /// why the chosen (or searched) folder can't be used, shown in red under step 1
@@ -108,8 +110,10 @@ impl App {
         cc.egui_ctx.set_theme(egui::ThemePreference::Dark);
         cc.egui_ctx.set_visuals_of(egui::Theme::Dark, visuals);
         add_symbol_fonts(&cc.egui_ctx);
+        let modes = display::supported_modes();
         let mut app = App {
-            entries: a.entries.unwrap_or_else(|| patcher::DEFAULT_ENTRIES.to_vec()),
+            entries: a.entries.unwrap_or_else(|| display::default_entries(&modes)),
+            modes,
             extras: a.extras,
             game_dir: None,
             folder_problem: None,
@@ -264,6 +268,13 @@ impl App {
         };
         self.log.push(plain("", LOG_TEXT));
         self.log.push(plain("Instalando…", LOG_BOLD));
+        let refused = display::refused(&self.modes, &self.entries);
+        if !refused.is_empty() {
+            self.log.push(plain(
+                format!("⚠ Tu pantalla no admite: {}. Si las eliges en el juego, puede cerrarse.", refused.join(", ")),
+                ORANGE,
+            ));
+        }
         let r = patcher::install(&dir, &self.entries, self.extras);
         self.log_result(&r);
         if r.ok {
@@ -384,7 +395,18 @@ impl App {
         });
 
         Self::heading(ui, "Resoluciones del menú");
+        match &self.modes {
+            Some(_) => Self::label(
+                ui,
+                "Las que tu pantalla no admite salen en naranja y vienen sin marcar: si las eliges en el juego, puede cerrarse.",
+            ),
+            None => Self::label(
+                ui,
+                "No he podido saber qué resoluciones admite tu pantalla: marca solo las que sepas que admite.",
+            ),
+        }
         let mut changed = false;
+        let modes = self.modes.clone();
         Self::panel(LOG_BG).inner_margin(Margin::same(6)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ScrollArea::vertical().id_salt("lista").max_height(130.0).show(ui, |ui| {
@@ -392,10 +414,16 @@ impl App {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
                     for (v, sel) in self.items.iter_mut() {
-                        let resp = ui.add_sized(
-                            [RES_BUTTON_W, 22.0],
-                            egui::Button::selectable(*sel, format!("{} x {}", v.w, v.h)),
-                        );
+                        let ok = display::accepts(&modes, *v);
+                        let mut text = RichText::new(format!("{} x {}", v.w, v.h));
+                        if !ok {
+                            text = text.color(ORANGE);
+                        }
+                        let mut resp = ui.add_sized([RES_BUTTON_W, 22.0], egui::Button::selectable(*sel, text));
+                        if !ok {
+                            resp = resp
+                                .on_hover_text("Tu pantalla no admite esta resolución: si la eliges en el juego, puede cerrarse.");
+                        }
                         if resp.clicked() {
                             *sel = !*sel;
                             changed = true;
@@ -659,7 +687,7 @@ impl App {
         self.folder_problem = None;
         self.last_result = None;
         self.show_log = false;
-        self.entries = patcher::DEFAULT_ENTRIES.to_vec();
+        self.entries = display::default_entries(&self.modes);
         self.extras = Extras::default();
         self.fill_list();
     }

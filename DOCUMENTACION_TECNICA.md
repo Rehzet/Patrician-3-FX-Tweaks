@@ -49,6 +49,7 @@ Documentación técnica completa de la modificación de `Patrician3.exe`: pasar 
 27. [Menú principal a la resolución elegida](#27-menú-principal-a-la-resolución-elegida)
 28. [La herramienta, sin Godot (Rust)](#28-la-herramienta-sin-godot-rust)
 29. [Saltar los vídeos de inicio](#29-saltar-los-vídeos-de-inicio)
+30. [Resoluciones que admite la pantalla](#30-resoluciones-que-admite-la-pantalla)
 
 ---
 
@@ -796,3 +797,12 @@ Hasta la versión 1.0.0 la herramienta era un proyecto de Godot: había que desc
 - El otro `binkplay.exe` del programa (0x490E25) es el de los vídeos durante la partida y no se toca.
 - Restauración: los bytes originales están en `UNPATCH_REGIONS` (archivo 0x8A17C). La autoprueba instala con la opción, reinstala sin ella (los bytes del juego quedan intactos) y restaura.
 - **Sin probar en el juego** con el programa parcheado: se espera lo mismo que con `/nointro`.
+
+## 30. Resoluciones que admite la pantalla
+
+- **El fallo (issue #1).** El juego pide al sistema el tamaño exacto elegido. Si la pantalla no lo tiene en su lista, Wine registra `NtUserChangeDisplaySettings … returned -2` (`DISP_CHANGE_BADMODE`) y el juego se cierra.
+- **La herramienta lee la lista** (`src/display.rs`):
+  - Windows: `EnumDisplaySettingsW` sobre la pantalla principal, modo a modo.
+  - Linux: `xrandr --query` (Wine saca de ahí sus modos, también con XWayland), solo la salida `primary` o, si no hay, todas las conectadas; sin los entrelazados. Si no hay `xrandr`, los `modes` de las salidas conectadas en `/sys/class/drm`.
+- **Qué hace con ella:** la lista por defecto deja fuera las que la pantalla no admite (800 x 600 se queda siempre). En la ventana salen en naranja, con una explicación al pasar el ratón. Si se marcan igualmente, se instala, pero el registro avisa. Lo mismo en la línea de órdenes. Si no se puede leer la lista, no se marca nada en naranja y la ventana lo dice.
+- **Sin cambiar en el juego:** el programa sigue cerrándose si se elige un tamaño no admitido; evitar eso exigiría tocar el cambio de modo de partida (`FUN_00453a70` / `FUN_004117a0`) y probarlo en el juego.

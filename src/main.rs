@@ -8,6 +8,7 @@
 //   --screenshot <archivo.png>   --self-test <archivo.json>   (checks)
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod display;
 mod patcher;
 mod ui;
 
@@ -91,8 +92,13 @@ fn attach_console() {}
 
 fn run_cli(a: &Args) -> i32 {
     attach_console();
-    let entries = a.entries.clone().unwrap_or_else(|| patcher::DEFAULT_ENTRIES.to_vec());
+    let modes = display::supported_modes();
+    let entries = a.entries.clone().unwrap_or_else(|| display::default_entries(&modes));
     let r = if let Some(dir) = &a.install {
+        let refused = display::refused(&modes, &entries);
+        if !refused.is_empty() {
+            println!("⚠ Tu pantalla no admite: {}. Si las eliges en el juego, puede cerrarse.", refused.join(", "));
+        }
         patcher::install(dir, &entries, a.extras)
     } else {
         patcher::restore(a.restore.as_deref().unwrap_or(Path::new(".")))

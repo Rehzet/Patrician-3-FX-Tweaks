@@ -21,6 +21,8 @@ El historial de cambios está en [`CHANGELOG.md`](CHANGELOG.md).
 
 **Si en el juego eliges una resolución que no es compatible con tu monitor, es probable que se cierre de golpe.** Si esto sucede, basta con abrir el juego de nuevo y elegir una resolución compatible antes de cargar una partida.
 
+Para evitarlo, la herramienta mira qué resoluciones admite tu pantalla: las que no admite salen **en naranja** en la lista y vienen sin marcar. Si no consigue saberlo, lo dice encima de la lista.
+
 ---
 
 ## Requisitos

@@ -8,6 +8,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 
 ### Added
 - **Saltar los vídeos de inicio** (nueva función extra, viene marcada): el juego arranca directamente en el menú, sin el tráiler ni los vídeos de introducción, igual que con `/nointro`, pero sin tener que cambiar cómo se abre el juego (lanzador, acceso directo, Steam o Lutris). Desde la línea de órdenes, `--con-videos` los deja como estaban.
+- **La herramienta sabe qué resoluciones admite tu pantalla** (en Windows se lo pregunta al sistema; en Linux, a `xrandr`, que es de donde las saca Wine). Las que no admite salen en naranja en la lista, vienen sin marcar y, si las marcas igualmente, el registro lo avisa al instalar. Así es más difícil elegir una resolución que cierre el juego (issue #1).
 
 ### Fixed
 - **La pantalla de carga** que sale al cargar o empezar una partida **también usa la resolución elegida**: se amplía sin deformarse, centrada y con bandas negras, como el menú. Antes salía pequeña, a 800 x 600, en la esquina de arriba a la izquierda.

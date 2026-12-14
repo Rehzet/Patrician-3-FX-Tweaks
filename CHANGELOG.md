@@ -6,6 +6,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-14
+
 ### Added
 - Sección **Funciones extra** en la ventana, con una casilla para elegir si se añade la **tecla M** (abrir y cerrar la carta de navegación). Viene marcada, como hasta ahora.
   - Si el mod ya está instalado, la casilla muestra lo que tiene el juego. Para quitar o poner la tecla M, cambia la casilla y vuelve a instalar.
@@ -99,7 +101,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 - Primera versión, a partir del método del repositorio Patrician3FX-Resoluciones: **dos resoluciones nuevas** (2560 x 1440 y 1920 x 1080) en lugar de 1024 x 768 y 1280 x 1024, con su texto en el propio menú de Opciones del juego.
 - Herramienta en Godot para elegir las resoluciones y generar los archivos del juego.
 
-[Unreleased]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/Rehzet/Patrician3FX-Resoluciones/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/Rehzet/Patrician3FX-Resoluciones/compare/v0.6.0...v1.0.0

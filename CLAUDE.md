@@ -27,6 +27,10 @@ hecha a partir de `originales/`. Los tres pasos del JSON deben salir `"passed": 
 Para comprobar algo, preferir la autoprueba y los registros de texto antes que capturas
 de pantalla; si hace falta una imagen, que sea pequeña o recortada.
 
+Para probar en el juego, `dev/juego-prueba.sh` hace una copia desechable de la instalación en
+RAM (`/dev/shm/p3-prueba`): `crear`, `mod [opciones]`, `restaurar`, `jugar`, `estado`, `borrar`.
+Nunca toca la instalación original.
+
 Si cambias `asm/*.S`: ensambla con `as --32` + `ld -m elf_i386 -Ttext=<VA> --oformat binary`
 (VA `0x71c880` para `cave.S`, `0x71d000` para `menu.S`), actualiza el `.hex` y, si se mueven
 las etiquetas, los desplazamientos `to` de `HOOKS`. Ver DOCUMENTACION_TECNICA.md §19 y §27.

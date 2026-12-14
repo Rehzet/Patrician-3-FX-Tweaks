@@ -1,0 +1,166 @@
+//! Which full-screen sizes this computer's screen accepts. The game asks the system for
+//! the exact size chosen in its menu; a size the screen doesn't list fails
+//! (DISP_CHANGE_BADMODE, "returned -2" in Wine's log) and the game closes. The tool uses
+//! this list to leave those sizes unticked and mark them.
+
+use crate::patcher::{self, Res};
+
+/// The sizes the screen accepts, sorted, or None if they can't be read here.
+pub fn supported_modes() -> Option<Vec<Res>> {
+    let mut modes = read_modes();
+    modes.retain(|m| m.w > 0 && m.h > 0);
+    modes.sort();
+    modes.dedup();
+    if modes.is_empty() {
+        None
+    } else {
+        Some(modes)
+    }
+}
+
+/// Whether the screen accepts this size (true when the list is unknown: nothing to say).
+pub fn accepts(modes: &Option<Vec<Res>>, v: Res) -> bool {
+    match modes {
+        Some(list) => list.contains(&v),
+        None => true,
+    }
+}
+
+/// Chosen sizes (besides 800 x 600) the screen doesn't accept, as "W x H".
+pub fn refused(modes: &Option<Vec<Res>>, entries: &[Res]) -> Vec<String> {
+    entries
+        .iter()
+        .filter(|&&v| v != patcher::r(800, 600) && !accepts(modes, v))
+        .map(|v| format!("{} x {}", v.w, v.h))
+        .collect()
+}
+
+/// The default list without the sizes the screen doesn't accept.
+pub fn default_entries(modes: &Option<Vec<Res>>) -> Vec<Res> {
+    let kept: Vec<Res> =
+        patcher::DEFAULT_ENTRIES.iter().copied().filter(|&v| v == patcher::r(800, 600) || accepts(modes, v)).collect();
+    patcher::normalize(&kept)
+}
+
+#[cfg(windows)]
+fn read_modes() -> Vec<Res> {
+    use windows_sys::Win32::Graphics::Gdi::{EnumDisplaySettingsW, DEVMODEW};
+    let mut out = Vec::new();
+    let mut i = 0u32;
+    loop {
+        // SAFETY: DEVMODEW is plain data; dmSize tells the system how much it may fill.
+        let mut dm: DEVMODEW = unsafe { std::mem::zeroed() };
+        dm.dmSize = std::mem::size_of::<DEVMODEW>() as u16;
+        // primary display (null name); mode numbers from 0 until it says no more
+        let ok = unsafe { EnumDisplaySettingsW(std::ptr::null(), i, &mut dm) };
+        if ok == 0 || i > 10_000 {
+            break;
+        }
+        out.push(patcher::r(dm.dmPelsWidth, dm.dmPelsHeight));
+        i += 1;
+    }
+    out
+}
+
+#[cfg(not(windows))]
+fn read_modes() -> Vec<Res> {
+    // Wine takes its full-screen sizes from the X server (XWayland too), as xrandr lists
+    // them; without xrandr, the monitor's own list from the kernel.
+    let from_xrandr = std::process::Command::new("xrandr")
+        .arg("--query")
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| parse_xrandr(&String::from_utf8_lossy(&o.stdout)))
+        .unwrap_or_default();
+    if !from_xrandr.is_empty() {
+        return from_xrandr;
+    }
+    read_drm()
+}
+
+/// Modes of the primary output in `xrandr --query`, or of every connected output if
+/// none is marked primary. Interlaced modes ("1920x1080i") are left out.
+#[cfg_attr(windows, allow(dead_code))]
+pub fn parse_xrandr(text: &str) -> Vec<Res> {
+    let mut primary = Vec::new();
+    let mut all = Vec::new();
+    let mut current: Option<bool> = None; // Some(is_primary) inside a connected output
+    for line in text.lines() {
+        if !line.starts_with(char::is_whitespace) {
+            let mut words = line.split_whitespace();
+            let _name = words.next();
+            current = match words.next() {
+                Some("connected") => Some(line.split_whitespace().nth(2) == Some("primary")),
+                _ => None,
+            };
+            continue;
+        }
+        let Some(is_primary) = current else { continue };
+        let Some(v) = line.split_whitespace().next().and_then(parse_size) else { continue };
+        all.push(v);
+        if is_primary {
+            primary.push(v);
+        }
+    }
+    if primary.is_empty() {
+        all
+    } else {
+        primary
+    }
+}
+
+/// "1920x1080" -> 1920 x 1080 (digits only on both sides).
+fn parse_size(s: &str) -> Option<Res> {
+    let (w, h) = s.split_once('x')?;
+    if w.is_empty() || h.is_empty() || !w.bytes().chain(h.bytes()).all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    Some(patcher::r(w.parse().ok()?, h.parse().ok()?))
+}
+
+#[cfg(not(windows))]
+fn read_drm() -> Vec<Res> {
+    let mut out = Vec::new();
+    let Ok(dir) = std::fs::read_dir("/sys/class/drm") else { return out };
+    for entry in dir.flatten() {
+        let p = entry.path();
+        let connected = std::fs::read_to_string(p.join("status")).map(|s| s.trim() == "connected").unwrap_or(false);
+        if !connected {
+            continue;
+        }
+        if let Ok(modes) = std::fs::read_to_string(p.join("modes")) {
+            out.extend(modes.lines().filter_map(|l| parse_size(l.trim())));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn xrandr_primary_output() {
+        let text = "Screen 0: minimum 16 x 16, current 1920 x 1080, maximum 32767 x 32767
+HDMI-1 connected 2560x1440+1920+0 (normal) 600mm x 340mm
+   2560x1440     59.95*+
+eDP-1 connected primary 1920x1080+0+0 (normal left inverted right x axis y axis) 290mm x 170mm
+   1920x1080     59.96*+
+   1920x1080i    60.00
+   1368x768      59.88
+DP-1 disconnected (normal left inverted right x axis y axis)
+";
+        assert_eq!(parse_xrandr(text), vec![patcher::r(1920, 1080), patcher::r(1368, 768)]);
+        let no_primary = text.replace(" primary", "");
+        assert_eq!(parse_xrandr(&no_primary).len(), 3);
+    }
+
+    #[test]
+    fn default_list_without_unsupported() {
+        let modes = Some(vec![patcher::r(800, 600), patcher::r(1280, 720), patcher::r(1920, 1080)]);
+        let d = default_entries(&modes);
+        assert_eq!(d, vec![patcher::r(800, 600), patcher::r(1280, 720), patcher::r(1920, 1080)]);
+        assert_eq!(default_entries(&None), patcher::normalize(&patcher::DEFAULT_ENTRIES));
+    }
+}

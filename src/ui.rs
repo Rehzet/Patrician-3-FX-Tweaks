@@ -481,11 +481,12 @@ impl App {
         let toggle = if self.show_log { "Ocultar registro ▴" } else { "Mostrar registro ▾" };
         if ui.button(toggle).clicked() {
             self.show_log = !self.show_log;
-            // grow or shrink the window by the log's room (a tiling window manager may ignore it)
-            if let Some(r) = ui.ctx().input(|i| i.viewport().inner_rect) {
-                let dh = if self.show_log { LOG_ROOM } else { -LOG_ROOM };
-                ui.ctx().send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::new(r.width(), r.height() + dh)));
-            }
+            // grow or shrink the window by the log's room (a tiling window manager may ignore
+            // it). viewport_rect, not inner_rect: Wayland gives no window position, so
+            // inner_rect is always None there
+            let size = ui.ctx().viewport_rect().size();
+            let dh = if self.show_log { LOG_ROOM } else { -LOG_ROOM };
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::new(size.x, size.y + dh)));
         }
         self.drawn_log_toggle = true;
         if !self.show_log {

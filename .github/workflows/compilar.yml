@@ -27,6 +27,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - name: Dependencias de Linux
+        if: matrix.os == 'ubuntu-latest'
+        # rfd (the folder picker) uses GTK3 on Linux
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev
       - name: Compilar
         shell: bash
         env:

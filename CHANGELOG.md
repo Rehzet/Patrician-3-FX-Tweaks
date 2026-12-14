@@ -6,6 +6,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-14
+
 ### Added
 - Recuadro de estado en «Carpeta del juego»: al elegir la carpeta, la herramienta comprueba el juego y lo dice en verde («Patrician III 1.13 (FX) listo», la ruta y si ya tiene el mod) o en rojo con el motivo (no está `Patrician3.exe`, no es la versión compatible…). Con una carpeta que no sirve, «Instalar» no se activa.
 
@@ -117,7 +119,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 - Primera versión, a partir del método del repositorio Patrician3FX-Resoluciones: **dos resoluciones nuevas** (2560 x 1440 y 1920 x 1080) en lugar de 1024 x 768 y 1280 x 1024, con su texto en el propio menú de Opciones del juego.
 - Herramienta en Godot para elegir las resoluciones y generar los archivos del juego.
 
-[Unreleased]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/Rehzet/Patrician3FX-Resoluciones/compare/v1.0.0...v2.0.0

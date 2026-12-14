@@ -1,5 +1,3 @@
-This build contains the original game's own files, for the private use of the person who owns the game, on their own computer. It must not be shared or published.
-
 > **Nota sobre el repositorio:** el repositorio público **no incluye ningún archivo del juego** (las carpetas locales `originales/`, `mod/` y `pruebas/` están excluidas). La herramienta lee los archivos que necesita de **tu propia instalación** del juego.
 
 # Patrician III · Menú de resoluciones ampliado

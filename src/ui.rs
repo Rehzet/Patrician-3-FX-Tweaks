@@ -15,6 +15,11 @@ const PRESETS: [Res; 15] = [
     r(3440, 1440), r(3840, 2160),
 ];
 
+/// height the window gains when the log is shown
+const LOG_ROOM: f32 = 260.0;
+/// width of each size in the list
+const RES_BUTTON_W: f32 = 100.0;
+
 const BG: Color32 = Color32::from_rgb(0x2a, 0x1a, 0x0c);
 const GOLD: Color32 = Color32::from_rgb(0xf2, 0xc1, 0x4e);
 const TEXT: Color32 = Color32::from_rgb(0xe9, 0xd6, 0xa8);
@@ -43,6 +48,10 @@ pub struct App {
     custom_w: String,
     custom_h: String,
     log: Vec<LogLine>,
+    /// the log is hidden until the person asks for it (or something fails)
+    show_log: bool,
+    /// one line with how the last install / restore went, shown under the buttons
+    last_result: Option<(bool, String)>,
     // checks
     shot: Option<PathBuf>,
     test: Option<PathBuf>,
@@ -53,6 +62,7 @@ pub struct App {
     drawn_install: bool,
     drawn_restore: bool,
     drawn_extras: bool,
+    drawn_log_toggle: bool,
 }
 
 /// Usual places a local install ends up (Windows, or Wine on Linux), searched when the
@@ -107,6 +117,8 @@ impl App {
             custom_w: String::new(),
             custom_h: String::new(),
             log: Vec::new(),
+            show_log: false,
+            last_result: None,
             shot: a.shot,
             test: a.test,
             frames: 0,
@@ -116,6 +128,7 @@ impl App {
             drawn_install: false,
             drawn_restore: false,
             drawn_extras: false,
+            drawn_log_toggle: false,
         };
         app.fill_list();
         app.log.push(vec![
@@ -228,6 +241,21 @@ impl App {
             let c = if line.starts_with('✗') { RED } else { LOG_TEXT };
             self.log.push(plain(line.clone(), c));
         }
+        // the summary under the buttons: the «Instalado» / «Restaurado» line, or the first ✗ one
+        let summary = if r.ok {
+            r.log
+                .iter()
+                .find(|l| l.starts_with("✓ Instalado") || l.starts_with("✓ Restaurado"))
+                .or_else(|| r.log.iter().rev().find(|l| l.starts_with('✓')))
+        } else {
+            r.log.iter().find(|l| l.starts_with('✗'))
+        };
+        let text = summary.map(|l| l.trim_start_matches(['✓', '✗']).trim().to_string()).unwrap_or_default();
+        self.last_result = Some((r.ok, text));
+        if !r.ok {
+            // the details are in the log
+            self.show_log = true;
+        }
     }
 
     fn install(&mut self) -> Outcome {
@@ -294,7 +322,10 @@ impl App {
         let body_h = ui.available_height();
         Self::panel(PANEL).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.set_height(body_h - 24.0);
+            if self.show_log {
+                // the log takes the rest of the window
+                ui.set_height(body_h - 24.0);
+            }
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 8.0;
                 self.steps(ui);
@@ -328,7 +359,7 @@ impl App {
     }
 
     fn steps(&mut self, ui: &mut egui::Ui) {
-        Self::heading(ui, "1. Carpeta del juego (obligatorio)");
+        Self::heading(ui, "Carpeta del juego (obligatorio)");
         self.folder_status(ui);
         ui.horizontal(|ui| {
             if ui.button("Elegir carpeta del juego…").clicked() {
@@ -352,32 +383,22 @@ impl App {
             }
         });
 
-        Self::heading(ui, "2. Resoluciones del menú");
-        Self::label(
-            ui,
-            &format!(
-                "El menú tendrá {} resoluciones: {}",
-                self.entries.len(),
-                patcher::menu_labels(&self.entries).join(", ")
-            ),
-        );
+        Self::heading(ui, "Resoluciones del menú");
         let mut changed = false;
         Self::panel(LOG_BG).inner_margin(Margin::same(6)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ScrollArea::vertical().id_salt("lista").max_height(130.0).show(ui, |ui| {
-                let col_w = (ui.available_width() - 16.0) / 3.0;
-                egui::Grid::new("res").num_columns(3).spacing([8.0, 4.0]).show(ui, |ui| {
-                    for (i, (v, sel)) in self.items.iter_mut().enumerate() {
+                // same width for every size, whatever the window's width: they wrap
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
+                    for (v, sel) in self.items.iter_mut() {
                         let resp = ui.add_sized(
-                            [col_w, 22.0],
+                            [RES_BUTTON_W, 22.0],
                             egui::Button::selectable(*sel, format!("{} x {}", v.w, v.h)),
                         );
                         if resp.clicked() {
                             *sel = !*sel;
                             changed = true;
-                        }
-                        if i % 3 == 2 {
-                            ui.end_row();
                         }
                     }
                 });
@@ -405,14 +426,14 @@ impl App {
             }
         });
 
-        Self::heading(ui, "3. Funciones extra");
+        Self::heading(ui, "Funciones extra");
         ui.checkbox(
             &mut self.extras.m_key,
             RichText::new("Tecla M: abre y cierra la carta de navegación (como hacer clic en el minimapa)").color(TEXT),
         );
         self.drawn_extras = true;
 
-        Self::heading(ui, "4. Instalar o deshacer");
+        Self::heading(ui, "Instalar o deshacer");
         Self::label(
             ui,
             &format!(
@@ -453,9 +474,26 @@ impl App {
             }
         });
 
+        if let Some((ok, text)) = &self.last_result {
+            let (mark, color) = if *ok { ("✔", GREEN) } else { ("❌", RED) };
+            ui.add(egui::Label::new(RichText::new(format!("{} {}", mark, text)).size(15.0).color(color)).wrap());
+        }
+        let toggle = if self.show_log { "Ocultar registro ▴" } else { "Mostrar registro ▾" };
+        if ui.button(toggle).clicked() {
+            self.show_log = !self.show_log;
+            // grow or shrink the window by the log's room (a tiling window manager may ignore it)
+            if let Some(r) = ui.ctx().input(|i| i.viewport().inner_rect) {
+                let dh = if self.show_log { LOG_ROOM } else { -LOG_ROOM };
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::new(r.width(), r.height() + dh)));
+            }
+        }
+        self.drawn_log_toggle = true;
+        if !self.show_log {
+            return;
+        }
         Self::panel(LOG_BG).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.set_min_height((ui.available_height() - 4.0).max(100.0));
+            ui.set_min_height((ui.available_height() - 4.0).max(160.0));
             ScrollArea::vertical().id_salt("registro").stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
                 for line in &self.log {
                     let mut job = LayoutJob::default();
@@ -547,6 +585,8 @@ impl App {
         let mut detail = "sin carpeta de prueba (falta originales/)".to_string();
         if let Some(t) = tg.clone() {
             let r = self.install();
+            // the one-line summary under the buttons, with the log still hidden
+            let summary_ok = matches!(&self.last_result, Some((true, t)) if t.starts_with("Instalado")) && !self.show_log;
             let v = patcher::verify_exe(&patcher::read(&t.join("Patrician3.exe")), &self.entries, self.extras);
             let m = patcher::read_manifest(&t);
             let backup_exe = patcher::sha256(&patcher::read(&t.join(patcher::BACKUP_DIR).join("Patrician3.exe")));
@@ -554,6 +594,7 @@ impl App {
             let map = patcher::bmp_info(&patcher::read(&t.join("images").join("Vollansichtskarte_3440x1440.bmp")));
             let state = |k: &str| m.get(k).map(|s| s.as_str()).unwrap_or("");
             let installed = r.ok
+                && summary_ok
                 && v.ok
                 && v.count == 7
                 && state("Patrician3.exe") == "copiado"
@@ -588,11 +629,11 @@ impl App {
         }
         steps.push(serde_json::json!({"step": "act", "passed": ok, "detail": detail}));
 
-        let hud_ok = self.drawn_extras && self.drawn_warning && self.drawn_install && self.drawn_restore;
+        let hud_ok = self.drawn_log_toggle && self.drawn_extras && self.drawn_warning && self.drawn_install && self.drawn_restore;
         steps.push(serde_json::json!({
             "step": "hud",
             "passed": hud_ok,
-            "detail": "aviso de resoluciones incompatibles, carpeta, lista, funciones extra, Instalar y Restaurar",
+            "detail": "aviso de resoluciones incompatibles, carpeta, lista, funciones extra, Instalar, Restaurar y botón del registro",
         }));
 
         if let Some(path) = self.test.take() {
@@ -605,6 +646,8 @@ impl App {
         // back to a clean window for the picture
         self.game_dir = None;
         self.folder_problem = None;
+        self.last_result = None;
+        self.show_log = false;
         self.entries = patcher::DEFAULT_ENTRIES.to_vec();
         self.extras = Extras::default();
         self.fill_list();

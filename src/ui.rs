@@ -2,9 +2,9 @@
 //! the crash warning and a log. Also runs the checks (--screenshot, --self-test).
 
 use crate::patcher::{self, r, Outcome, Res};
-use crate::{preview, Args, WARNING};
+use crate::{Args, WARNING};
 use eframe::egui::{
-    self, text::LayoutJob, Color32, CornerRadius, FontId, Margin, RichText, ScrollArea, Sense, TextFormat, Vec2,
+    self, text::LayoutJob, Color32, CornerRadius, FontId, Margin, RichText, ScrollArea, TextFormat, Vec2,
 };
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -38,7 +38,6 @@ pub struct App {
     items: Vec<(Res, bool)>,
     spin_w: u32,
     spin_h: u32,
-    current: usize,
     suggest: Option<PathBuf>,
     log: Vec<LogLine>,
     // checks
@@ -47,7 +46,6 @@ pub struct App {
     frames: u32,
     shot_slot: Arc<Mutex<Option<Arc<egui::ColorImage>>>>,
     shot_asked: bool,
-    drawn_preview: bool,
     drawn_warning: bool,
     drawn_install: bool,
     drawn_restore: bool,
@@ -102,7 +100,6 @@ impl App {
             items: Vec::new(),
             spin_w: 1920,
             spin_h: 1080,
-            current: 5,
             suggest: find_installed_game(),
             log: Vec::new(),
             shot: a.shot,
@@ -110,7 +107,6 @@ impl App {
             frames: 0,
             shot_slot: Arc::new(Mutex::new(None)),
             shot_asked: false,
-            drawn_preview: false,
             drawn_warning: false,
             drawn_install: false,
             drawn_restore: false,
@@ -140,7 +136,6 @@ impl App {
     fn list_changed(&mut self) {
         let chosen: Vec<Res> = self.items.iter().filter(|(_, s)| *s).map(|(v, _)| *v).collect();
         self.entries = patcher::normalize(&chosen);
-        self.current = self.current.min(self.entries.len() - 1);
     }
 
     fn add_resolution(&mut self, w: u32, h: u32) {
@@ -248,20 +243,12 @@ impl App {
         self.drawn_warning = warning.contains("crashea");
 
         let body_h = ui.available_height();
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 14.0;
-            // left: the options menu as the game will show it
-            let (rect, _) = ui.allocate_exact_size(Vec2::new(420.0, body_h), Sense::hover());
-            preview::draw(ui.painter(), rect, &self.entries, self.current);
-            self.drawn_preview = true;
-            // right: the three steps
-            Self::panel(PANEL).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.set_height(body_h - 24.0);
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 8.0;
-                    self.steps(ui);
-                });
+        Self::panel(PANEL).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.set_height(body_h - 24.0);
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 8.0;
+                self.steps(ui);
             });
         });
     }
@@ -299,7 +286,6 @@ impl App {
             ),
         );
         let mut changed = false;
-        let mut activated: Option<Res> = None;
         Self::panel(LOG_BG).inner_margin(Margin::same(6)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ScrollArea::vertical().id_salt("lista").max_height(130.0).show(ui, |ui| {
@@ -314,9 +300,6 @@ impl App {
                             *sel = !*sel;
                             changed = true;
                         }
-                        if resp.double_clicked() {
-                            activated = Some(*v);
-                        }
                         if i % 3 == 2 {
                             ui.end_row();
                         }
@@ -326,9 +309,6 @@ impl App {
         });
         if changed {
             self.list_changed();
-        }
-        if let Some(v) = activated {
-            self.current = self.entries.iter().position(|e| *e == v).unwrap_or(0);
         }
         ui.horizontal(|ui| {
             ui.label(RichText::new("Otra:").color(TEXT));
@@ -482,11 +462,11 @@ impl App {
         }
         steps.push(serde_json::json!({"step": "act", "passed": ok, "detail": detail}));
 
-        let hud_ok = self.drawn_preview && self.drawn_warning && self.drawn_install && self.drawn_restore;
+        let hud_ok = self.drawn_warning && self.drawn_install && self.drawn_restore;
         steps.push(serde_json::json!({
             "step": "hud",
             "passed": hud_ok,
-            "detail": "vista del menú, aviso de resoluciones incompatibles, carpeta, lista, Instalar y Restaurar",
+            "detail": "aviso de resoluciones incompatibles, carpeta, lista, Instalar y Restaurar",
         }));
 
         if let Some(path) = self.test.take() {

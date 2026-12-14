@@ -763,7 +763,6 @@ Hasta la versión 1.0.0 la herramienta era un proyecto de Godot: había que desc
 - **Código:**
   - `src/patcher.rs`: todo el parcheo, el mismo código que tenía `patcher.gd` traducido línea a línea.
   - `src/ui.rs`: la ventana, hecha con [egui](https://github.com/emilk/egui).
-  - `src/preview.rs`: la vista del menú de Opciones.
   - `src/main.rs`: la línea de órdenes.
   - El código máquina nuevo se lee al compilar de `asm/cave.hex` y `asm/menu.hex`.
 - **Mismo resultado byte a byte.** Se instaló con las dos versiones (Godot y Rust) en copias idénticas del juego y se compararon todos los archivos con `diff -r`:

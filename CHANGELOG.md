@@ -6,7 +6,11 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 
 ## [Unreleased]
 
+### Changed
+- La ventana de la herramienta es más estrecha: los pasos ocupan todo el ancho.
+
 ### Removed
+- La vista previa del menú de Opciones y de la partida que ocupaba la parte izquierda de la ventana.
 - Los últimos restos de la versión de Godot: los archivos `.gdignore` y la caché `.godot/`.
 
 ### Fixed

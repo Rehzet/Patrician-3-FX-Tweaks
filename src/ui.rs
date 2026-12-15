@@ -2,12 +2,12 @@
 //! the crash warning and a log. Also runs the checks (--screenshot, --self-test).
 
 use crate::patcher::{self, r, Extras, Outcome, Res};
-use crate::{display, Args, WARNING};
+use crate::{display, theme, Args, WARNING};
 use eframe::egui::{
     self, text::LayoutJob, Color32, CornerRadius, FontId, Margin, RichText, ScrollArea, TextFormat, Vec2,
 };
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 const PRESETS: [Res; 15] = [
     r(1024, 768), r(1280, 720), r(1280, 800), r(1280, 1024), r(1366, 768), r(1440, 900), r(1600, 900),
@@ -20,18 +20,71 @@ const LOG_ROOM: f32 = 260.0;
 /// width of each size in the list
 const RES_BUTTON_W: f32 = 100.0;
 
-const BG: Color32 = Color32::from_rgb(0x2a, 0x1a, 0x0c);
-const GOLD: Color32 = Color32::from_rgb(0xf2, 0xc1, 0x4e);
-const TEXT: Color32 = Color32::from_rgb(0xe9, 0xd6, 0xa8);
-const WARN_BG: Color32 = Color32::from_rgb(0x6b, 0x1d, 0x12);
-const WARN_TEXT: Color32 = Color32::from_rgb(0xff, 0xe0, 0xc2);
-const PANEL: Color32 = Color32::from_rgb(0x3d, 0x26, 0x12);
-const LOG_BG: Color32 = Color32::from_rgb(0x1c, 0x11, 0x08);
-const LOG_TEXT: Color32 = Color32::from_rgb(0xe0, 0xe0, 0xe0);
-const LOG_BOLD: Color32 = Color32::WHITE;
-const RED: Color32 = Color32::from_rgb(0xff, 0x8a, 0x65);
-const GREEN: Color32 = Color32::from_rgb(0xa5, 0xd6, 0xa7);
-const ORANGE: Color32 = Color32::from_rgb(0xff, 0xcc, 0x80);
+/// The window's colours: neutral greys that follow the system's light/dark setting, its
+/// accent for what is selected, and red for the warning and for errors.
+struct Palette {
+    bg: Color32,
+    panel: Color32,
+    log_bg: Color32,
+    heading: Color32,
+    text: Color32,
+    log_text: Color32,
+    log_bold: Color32,
+    warn_bg: Color32,
+    warn_text: Color32,
+    red: Color32,
+    green: Color32,
+    /// warnings in the log
+    orange: Color32,
+    /// sizes the screen doesn't accept
+    dim: Color32,
+    accent: Color32,
+}
+
+static PALETTE: OnceLock<Palette> = OnceLock::new();
+
+fn pal() -> &'static Palette {
+    PALETTE.get_or_init(|| palette(&theme::read()))
+}
+
+fn palette(t: &theme::SystemTheme) -> Palette {
+    let rgb = |v: u32| Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8);
+    if t.dark {
+        Palette {
+            bg: rgb(0x242424),
+            panel: rgb(0x303030),
+            log_bg: rgb(0x1e1e1e),
+            heading: rgb(0xffffff),
+            text: rgb(0xdedede),
+            log_text: rgb(0xdedede),
+            log_bold: rgb(0xffffff),
+            warn_bg: rgb(0x8f1d24),
+            warn_text: rgb(0xffffff),
+            red: rgb(0xff7b63),
+            green: rgb(0x8ff0a4),
+            orange: rgb(0xffa348),
+            dim: rgb(0x8a8a8a),
+            accent: t.accent.unwrap_or(rgb(0x3584e4)),
+        }
+    } else {
+        Palette {
+            bg: rgb(0xfafafa),
+            panel: rgb(0xebebeb),
+            log_bg: rgb(0xffffff),
+            heading: rgb(0x000000),
+            text: rgb(0x2e2e2e),
+            log_text: rgb(0x2e2e2e),
+            log_bold: rgb(0x000000),
+            warn_bg: rgb(0xc01c28),
+            warn_text: rgb(0xffffff),
+            red: rgb(0xc01c28),
+            green: rgb(0x1b7f4c),
+            orange: rgb(0xc64600),
+            dim: rgb(0x9a9a9a),
+            accent: t.accent.unwrap_or(rgb(0x3584e4)),
+        }
+    }
+}
 
 /// One log line: pieces of text, each with its colour.
 type LogLine = Vec<(String, Color32)>;
@@ -103,13 +156,33 @@ fn plain(s: impl Into<String>, c: Color32) -> LogLine {
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, a: Args) -> Self {
-        let mut visuals = egui::Visuals::dark();
-        visuals.panel_fill = BG;
+        let p = pal();
+        let dark = p.bg.r() < 0x80;
+        let mut visuals = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
+        visuals.panel_fill = p.bg;
+        visuals.window_fill = p.bg;
+        visuals.extreme_bg_color = p.log_bg;
         visuals.override_text_color = None;
-        // always the dark look, whatever the system's light/dark setting is
-        cc.egui_ctx.set_theme(egui::ThemePreference::Dark);
-        cc.egui_ctx.set_visuals_of(egui::Theme::Dark, visuals);
-        add_symbol_fonts(&cc.egui_ctx);
+        visuals.selection.bg_fill = p.accent;
+        visuals.selection.stroke.color = readable_on(p.accent);
+        visuals.hyperlink_color = p.accent;
+        let (button, hover) = if dark { (0x454545, 0x505050) } else { (0xdadada, 0xcfcfcf) };
+        let rgb = |v: u32| Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8);
+        for (w, fill) in [
+            (&mut visuals.widgets.inactive, rgb(button)),
+            (&mut visuals.widgets.hovered, rgb(hover)),
+            (&mut visuals.widgets.open, rgb(hover)),
+        ] {
+            w.bg_fill = fill;
+            w.weak_bg_fill = fill;
+            w.fg_stroke.color = p.text;
+        }
+        visuals.widgets.noninteractive.fg_stroke.color = p.text;
+        // the system's light/dark setting, read once at start (theme.rs)
+        let theme = if dark { egui::Theme::Dark } else { egui::Theme::Light };
+        cc.egui_ctx.set_theme(theme);
+        cc.egui_ctx.set_visuals_of(theme, visuals);
+        set_fonts(&cc.egui_ctx);
         let modes = display::supported_modes();
         let mut app = App {
             entries: a.entries.unwrap_or_else(|| display::default_entries(&modes)),
@@ -136,8 +209,8 @@ impl App {
         };
         app.fill_list();
         app.log.push(vec![
-            ("Listo.".into(), LOG_BOLD),
-            (" 1) Elige la carpeta donde está instalado el juego. 2) Marca las resoluciones. 3) Pulsa «Instalar».".into(), LOG_TEXT),
+            ("Listo.".into(), pal().log_bold),
+            (" 1) Elige la carpeta donde está instalado el juego. 2) Marca las resoluciones. 3) Pulsa «Instalar».".into(), pal().log_text),
         ]);
         app
     }
@@ -196,7 +269,7 @@ impl App {
                 .char_limit(4)
                 .desired_width(64.0)
                 .align(egui::Align2::CENTER_CENTER)
-                .text_color_opt(bad.then_some(RED)),
+                .text_color_opt(bad.then_some(pal().red)),
         );
         if resp.changed() {
             text.retain(|c| c.is_ascii_digit());
@@ -215,7 +288,7 @@ impl App {
     fn choose_game_dir(&mut self, path: &Path) {
         if !path.join("Patrician3.exe").is_file() {
             let msg = format!("En «{}» no está Patrician3.exe. Elige la carpeta donde está instalado el juego.", path.display());
-            self.log.push(plain(msg.clone(), RED));
+            self.log.push(plain(msg.clone(), pal().red));
             self.game_dir = None;
             self.folder_problem = Some(msg);
             return;
@@ -223,15 +296,15 @@ impl App {
         self.game_dir = Some(path.to_path_buf());
         self.folder_problem = patcher::check_game(path).err();
         match &self.folder_problem {
-            None => self.log.push(plain(format!("✓ Carpeta del juego: {}", path.display()), GREEN)),
-            Some(e) => self.log.push(plain(format!("✗ {} ({})", e, path.display()), RED)),
+            None => self.log.push(plain(format!("✓ Carpeta del juego: {}", path.display()), pal().green)),
+            Some(e) => self.log.push(plain(format!("✗ {} ({})", e, path.display()), pal().red)),
         }
         if patcher::is_installed(path) {
             // start from the optional features already in the game
             self.extras = patcher::installed_extras(&patcher::read(&path.join("Patrician3.exe")));
             self.log.push(plain(
                 "Esta carpeta ya tiene el mod instalado. Puedes reinstalar con otra lista u otras funciones extra, o restaurar los originales.",
-                LOG_TEXT,
+                pal().log_text,
             ));
         }
     }
@@ -242,7 +315,7 @@ impl App {
 
     fn log_result(&mut self, r: &Outcome) {
         for line in &r.log {
-            let c = if line.starts_with('✗') { RED } else { LOG_TEXT };
+            let c = if line.starts_with('✗') { pal().red } else { pal().log_text };
             self.log.push(plain(line.clone(), c));
         }
         // the summary under the buttons: the «Instalado» / «Restaurado» line, or the first ✗ one
@@ -266,13 +339,13 @@ impl App {
         let Some(dir) = self.game_dir.clone() else {
             return Outcome { ok: false, log: vec!["✗ Elige primero la carpeta del juego.".into()] };
         };
-        self.log.push(plain("", LOG_TEXT));
-        self.log.push(plain("Instalando…", LOG_BOLD));
+        self.log.push(plain("", pal().log_text));
+        self.log.push(plain("Instalando…", pal().log_bold));
         let refused = display::refused(&self.modes, &self.entries);
         if !refused.is_empty() {
             self.log.push(plain(
                 format!("⚠ Tu pantalla no admite: {}. Si las eliges en el juego, puede cerrarse.", refused.join(", ")),
-                ORANGE,
+                pal().orange,
             ));
         }
         let r = patcher::install(&dir, &self.entries, self.extras);
@@ -280,10 +353,10 @@ impl App {
         if r.ok {
             let m_key = if self.extras.m_key { " La tecla M abre la carta de navegación." } else { "" };
             self.log.push(vec![
-                ("Hecho.".into(), GREEN),
-                (format!(" En el juego, Opciones → Resolución de pantalla: los botones − y + recorren toda la lista. Se aplica al empezar o cargar una partida.{}", m_key), GREEN),
+                ("Hecho.".into(), pal().green),
+                (format!(" En el juego, Opciones → Resolución de pantalla: los botones − y + recorren toda la lista. Se aplica al empezar o cargar una partida.{}", m_key), pal().green),
             ]);
-            self.log.push(plain(WARNING, ORANGE));
+            self.log.push(plain(WARNING, pal().orange));
         }
         r
     }
@@ -292,8 +365,8 @@ impl App {
         let Some(dir) = self.game_dir.clone() else {
             return Outcome { ok: false, log: vec!["✗ Elige primero la carpeta del juego.".into()] };
         };
-        self.log.push(plain("", LOG_TEXT));
-        self.log.push(plain("Restaurando los originales…", LOG_BOLD));
+        self.log.push(plain("", pal().log_text));
+        self.log.push(plain("Restaurando los originales…", pal().log_bold));
         let r = patcher::restore(&dir);
         self.log_result(&r);
         r
@@ -302,11 +375,11 @@ impl App {
     // ------------------------------------------------------------ drawing
 
     fn heading(ui: &mut egui::Ui, s: &str) {
-        ui.label(RichText::new(s).size(18.0).color(GOLD));
+        ui.label(RichText::new(s).size(19.0).family(bold()).color(pal().heading));
     }
 
     fn label(ui: &mut egui::Ui, s: &str) {
-        ui.add(egui::Label::new(RichText::new(s).color(TEXT)).wrap());
+        ui.add(egui::Label::new(RichText::new(s).color(pal().text)).wrap());
     }
 
     fn panel(c: Color32) -> egui::Frame {
@@ -315,7 +388,7 @@ impl App {
 
     fn draw(&mut self, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing = Vec2::new(8.0, 10.0);
-        ui.label(RichText::new("Patrician III · Menú de resoluciones ampliado").size(28.0).color(GOLD));
+        ui.label(RichText::new("Patrician III · Menú de resoluciones ampliado").size(30.0).family(extra_bold()).color(pal().heading));
         Self::label(
             ui,
             &format!(
@@ -324,14 +397,14 @@ impl App {
             ),
         );
         let warning = format!("⚠ {}", WARNING);
-        Self::panel(WARN_BG).show(ui, |ui| {
+        Self::panel(pal().warn_bg).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.add(egui::Label::new(RichText::new(&warning).color(WARN_TEXT)).wrap());
+            ui.add(egui::Label::new(RichText::new(&warning).color(pal().warn_text)).wrap());
         });
         self.drawn_warning = warning.contains("se cierre de golpe");
 
         let body_h = ui.available_height();
-        Self::panel(PANEL).show(ui, |ui| {
+        Self::panel(pal().panel).show(ui, |ui| {
             ui.set_width(ui.available_width());
             if self.show_log {
                 // the log takes the rest of the window
@@ -346,23 +419,23 @@ impl App {
 
     /// Step 1's box: which game folder is in use and whether the mod can go there.
     fn folder_status(&mut self, ui: &mut egui::Ui) {
-        Self::panel(LOG_BG).inner_margin(Margin::symmetric(10, 8)).show(ui, |ui| {
+        Self::panel(pal().log_bg).inner_margin(Margin::symmetric(10, 8)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 4.0;
             if let Some(problem) = &self.folder_problem {
-                ui.add(egui::Label::new(RichText::new(format!("❌ {}", problem)).size(15.0).color(RED)).wrap());
+                ui.add(egui::Label::new(RichText::new(format!("❌ {}", problem)).size(15.0).color(pal().red)).wrap());
                 if let Some(d) = &self.game_dir {
-                    ui.add(egui::Label::new(RichText::new(d.display().to_string()).color(TEXT)).wrap());
+                    ui.add(egui::Label::new(RichText::new(d.display().to_string()).color(pal().text)).wrap());
                 }
             } else if let Some(d) = &self.game_dir {
-                ui.label(RichText::new("✔ Patrician III 1.13 (FX) listo").size(15.0).color(GREEN));
-                ui.add(egui::Label::new(RichText::new(d.display().to_string()).color(TEXT)).wrap());
+                ui.label(RichText::new("✔ Patrician III 1.13 (FX) listo").size(15.0).color(pal().green));
+                ui.add(egui::Label::new(RichText::new(d.display().to_string()).color(pal().text)).wrap());
                 let mod_state = if self.installed() {
                     "Con el mod instalado: puedes reinstalar con otros ajustes o restaurar los originales."
                 } else {
                     "Todavía sin el mod."
                 };
-                ui.label(RichText::new(mod_state).color(LOG_TEXT));
+                ui.label(RichText::new(mod_state).color(pal().log_text));
             } else {
                 Self::label(ui, "Todavía no has elegido la carpeta del juego.");
             }
@@ -386,7 +459,7 @@ impl App {
                     Some(found) => self.choose_game_dir(&found),
                     None => {
                         let msg = "No he encontrado el juego en los sitios habituales. Elige la carpeta a mano con «Elegir carpeta del juego…».";
-                        self.log.push(plain(msg, RED));
+                        self.log.push(plain(msg, pal().red));
                         self.game_dir = None;
                         self.folder_problem = Some(msg.into());
                     }
@@ -398,7 +471,7 @@ impl App {
         match &self.modes {
             Some(_) => Self::label(
                 ui,
-                "Las que tu pantalla no admite salen en naranja y vienen sin marcar: si las eliges en el juego, puede cerrarse.",
+                "Las que tu pantalla no admite salen apagadas y vienen sin marcar: si las eliges en el juego, puede cerrarse.",
             ),
             None => Self::label(
                 ui,
@@ -407,7 +480,7 @@ impl App {
         }
         let mut changed = false;
         let modes = self.modes.clone();
-        Self::panel(LOG_BG).inner_margin(Margin::same(6)).show(ui, |ui| {
+        Self::panel(pal().log_bg).inner_margin(Margin::same(6)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ScrollArea::vertical().id_salt("lista").max_height(130.0).show(ui, |ui| {
                 // same width for every size, whatever the window's width: they wrap
@@ -417,7 +490,7 @@ impl App {
                         let ok = display::accepts(&modes, *v);
                         let mut text = RichText::new(format!("{} x {}", v.w, v.h));
                         if !ok {
-                            text = text.color(ORANGE);
+                            text = text.color(pal().dim);
                         }
                         let mut resp = ui.add_sized([RES_BUTTON_W, 22.0], egui::Button::selectable(*sel, text));
                         if !ok {
@@ -436,9 +509,9 @@ impl App {
             self.list_changed();
         }
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Nueva resolución:").color(TEXT));
+            ui.label(RichText::new("Nueva resolución:").color(pal().text));
             let enter_w = Self::number_field(ui, &mut self.custom_w, "ancho", patcher::MIN_W, patcher::MAX_W);
-            ui.label(RichText::new("×").size(16.0).color(TEXT));
+            ui.label(RichText::new("×").size(16.0).color(pal().text));
             let enter_h = Self::number_field(ui, &mut self.custom_h, "alto", patcher::MIN_H, patcher::MAX_H);
             let add = ui
                 .add_enabled(self.custom_res().is_some(), egui::Button::new("Añadir a la lista"))
@@ -457,11 +530,11 @@ impl App {
         Self::heading(ui, "Funciones extra");
         ui.checkbox(
             &mut self.extras.m_key,
-            RichText::new("Tecla M: abre y cierra la carta de navegación").color(TEXT),
+            RichText::new("Tecla M: abre y cierra la carta de navegación").color(pal().text),
         );
         ui.checkbox(
             &mut self.extras.skip_intro,
-            RichText::new("Saltar los vídeos de inicio").color(TEXT),
+            RichText::new("Saltar los vídeos de inicio").color(pal().text),
         );
         self.drawn_extras = true;
 
@@ -490,7 +563,9 @@ impl App {
             let iw = (ui.available_width() - restore_w - 8.0).max(120.0);
             let ib = ui.add_enabled(
                 can_install,
-                egui::Button::new(RichText::new(install_text).size(18.0)).min_size(Vec2::new(iw, 44.0)),
+                egui::Button::new(RichText::new(install_text).size(19.0).family(bold()).color(readable_on(pal().accent)))
+                    .fill(pal().accent)
+                    .min_size(Vec2::new(iw, 44.0)),
             );
             self.drawn_install = true;
             if ib.clicked() {
@@ -507,7 +582,7 @@ impl App {
         });
 
         if let Some((ok, text)) = &self.last_result {
-            let (mark, color) = if *ok { ("✔", GREEN) } else { ("❌", RED) };
+            let (mark, color) = if *ok { ("✔", pal().green) } else { ("❌", pal().red) };
             ui.add(egui::Label::new(RichText::new(format!("{} {}", mark, text)).size(15.0).color(color)).wrap());
         }
         let toggle = if self.show_log { "Ocultar registro ▴" } else { "Mostrar registro ▾" };
@@ -524,7 +599,7 @@ impl App {
         if !self.show_log {
             return;
         }
-        Self::panel(LOG_BG).show(ui, |ui| {
+        Self::panel(pal().log_bg).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.set_min_height((ui.available_height() - 4.0).max(160.0));
             ScrollArea::vertical().id_salt("registro").stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
@@ -725,20 +800,57 @@ impl App {
     }
 }
 
-/// Ubuntu-Light lacks a few symbols the log uses: every other built-in font (Hack has
-/// →, the emoji fonts have ✔ ❌ ⚠) comes after it as a fallback.
-fn add_symbol_fonts(ctx: &egui::Context) {
+/// Alegreya (SIL OFL, assets/fuentes/) for all text: Regular for the body, Bold and ExtraBold
+/// for headings. It is cut down to Latin, so every built-in font (Hack has →, the emoji
+/// fonts have ✔ ❌ ⚠) comes after it as a fallback.
+fn set_fonts(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
     let builtin: Vec<String> = fonts.font_data.keys().cloned().collect();
-    for name in builtin {
-        for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
-            let list = fonts.families.entry(family).or_default();
-            if !list.contains(&name) {
-                list.push(name.clone());
-            }
+    let alegreya = [
+        ("Alegreya-Regular", &include_bytes!("../assets/fuentes/Alegreya-Regular.ttf")[..]),
+        ("Alegreya-Bold", &include_bytes!("../assets/fuentes/Alegreya-Bold.ttf")[..]),
+        ("Alegreya-ExtraBold", &include_bytes!("../assets/fuentes/Alegreya-ExtraBold.ttf")[..]),
+    ];
+    for (name, bytes) in alegreya {
+        fonts.font_data.insert(name.to_owned(), Arc::new(egui::FontData::from_static(bytes)));
+    }
+    fonts.families.insert(egui::FontFamily::Proportional, vec!["Alegreya-Regular".to_owned()]);
+    fonts.families.insert(bold(), vec!["Alegreya-Bold".to_owned()]);
+    fonts.families.insert(extra_bold(), vec!["Alegreya-ExtraBold".to_owned()]);
+    for family in [egui::FontFamily::Proportional, bold(), extra_bold()] {
+        fonts.families.get_mut(&family).unwrap().extend(builtin.iter().cloned());
+    }
+    let mono = fonts.families.entry(egui::FontFamily::Monospace).or_default();
+    for name in &builtin {
+        if !mono.contains(name) {
+            mono.push(name.clone());
         }
     }
     ctx.set_fonts(fonts);
+    // Alegreya runs smaller than egui's default font at the same size
+    ctx.all_styles_mut(|style| {
+        for (text_style, size) in [(egui::TextStyle::Body, 14.5), (egui::TextStyle::Button, 14.5)] {
+            style.text_styles.insert(text_style, FontId::proportional(size));
+        }
+    });
+}
+
+/// Black or white, whichever reads better on this colour.
+fn readable_on(c: Color32) -> Color32 {
+    let luma = 0.299 * c.r() as f32 + 0.587 * c.g() as f32 + 0.114 * c.b() as f32;
+    if luma > 160.0 {
+        Color32::BLACK
+    } else {
+        Color32::WHITE
+    }
+}
+
+fn bold() -> egui::FontFamily {
+    egui::FontFamily::Name("bold".into())
+}
+
+fn extra_bold() -> egui::FontFamily {
+    egui::FontFamily::Name("extra_bold".into())
 }
 
 /// The folder holding originales/ (for the self-test): the current folder or one of the
@@ -781,7 +893,7 @@ impl eframe::App for App {
         let ctx = ui.ctx().clone();
         self.checks(&ctx);
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(BG).inner_margin(Margin::symmetric(16, 12)))
+            .frame(egui::Frame::new().fill(pal().bg).inner_margin(Margin::symmetric(16, 12)))
             .show(ui, |ui| self.draw(ui));
     }
 }

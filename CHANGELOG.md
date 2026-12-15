@@ -6,6 +6,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 
 ## [Unreleased]
 
+### Changed
+- La ventana usa la tipografía libre **Alegreya**, de aire clásico y más acorde con el juego.
+- **La ventana sigue el aspecto del sistema**: modo claro u oscuro y color de acento de Windows, GNOME, KDE y otros escritorios. Las resoluciones que tu pantalla no admite salen apagadas en vez de en naranja.
+
 ## [2.4.0] - 2026-12-14
 
 ### Added

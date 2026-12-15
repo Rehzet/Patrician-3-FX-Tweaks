@@ -10,6 +10,7 @@
 
 mod display;
 mod patcher;
+mod theme;
 mod ui;
 
 use patcher::{Extras, Res};

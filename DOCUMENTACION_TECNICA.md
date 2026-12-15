@@ -690,13 +690,10 @@ La persona quería que M abriera la **carta de navegación** (la vista interacti
   - una tercera M la abre de nuevo.
   - El `.exe` de la herramienta es idéntico byte a byte al probado.
 
-### 25.5 La tecla M es opcional
-- Los dos desvíos de la tecla M (0x44B0EA y 0x428A43) están aparte, en `M_KEY_PATCHES`, y solo se escriben si la persona marca la casilla «Tecla M» (o si no usa `--sin-tecla-m`).
-- `mkey_open` y `mkey_close` siguen en el código nuevo aunque no se use la tecla: sin los desvíos nadie salta a ellos, y así el resto de las direcciones no cambia.
-- Sin la tecla M, esos dos sitios conservan los bytes originales (`a0 2b 27 6e 00`), y `verify_exe` lo comprueba.
-- Al elegir una carpeta con el mod instalado, `installed_extras` lee el `.exe` para marcar o desmarcar la casilla según lo que tenga.
-- Reinstalar siempre parte del `.exe` original guardado en la copia de seguridad, así que se puede quitar o volver a poner la tecla M sin restaurar antes.
-- La autoprueba instala con la tecla M, reinstala sin ella y restaura.
+### 25.5 La tecla M ya no es opcional
+- Hasta la 2.5.0, los dos desvíos de la tecla M (0x44B0EA y 0x428A43, en `M_KEY_PATCHES`) solo se escribían si la persona marcaba la casilla «Tecla M» (o no usaba `--sin-tecla-m`).
+- Desde que los atajos se pueden cambiar (§31), la casilla y `--sin-tecla-m` ya no existen: la tecla M se instala siempre y su tecla se elige en «Atajos de teclado». `verify_exe` comprueba los dos desvíos.
+- Un `.exe` instalado con una versión anterior sin la tecla M se reinstala igual: reinstalar siempre parte del `.exe` original guardado en la copia de seguridad, y `recover_original` restaura esos dos sitios.
 
 ## 26. Herramienta para cualquier persona: carpeta del juego, copia de seguridad obligatoria y restauración
 
@@ -794,7 +791,7 @@ Hasta la versión 1.0.0 la herramienta era un proyecto de Godot: había que desc
 
 - Al arrancar, el juego lanza `binkplay.exe trailer.bik Intro_1.bik Intro_2.bik Intro_3.bik … /d508` (con `/lowintro`, `/d408`). Con `Patrician3.exe /nointro` no lanza nada (probado con Wine mirando los procesos; issue #7).
 - El código está en 0x48A166: `strstr([0x6F3E68], "/nointro")` (texto en 0x69DA30, función 0x63D500). Si lo encuentra, `jne 0x48A396` (0x48A17C, `0f 85 14 02 00 00`) se salta todo el bloque que prepara y lanza `binkplay.exe`.
-- **El cambio** (`SKIP_INTRO_PATCHES`, función extra opcional como la tecla M): ese salto pasa a ser incondicional, `e9 15 02 00 00 90`. El juego arranca siempre como con `/nointro`, se abra como se abra.
+- **El cambio** (`SKIP_INTRO_PATCHES`, función extra opcional): ese salto pasa a ser incondicional, `e9 15 02 00 00 90`. El juego arranca siempre como con `/nointro`, se abra como se abra.
 - El otro `binkplay.exe` del programa (0x490E25) es el de los vídeos durante la partida y no se toca.
 - Restauración: los bytes originales están en `UNPATCH_REGIONS` (archivo 0x8A17C). La autoprueba instala con la opción, reinstala sin ella (los bytes del juego quedan intactos) y restaura.
 - **Sin probar en el juego** con el programa parcheado: se espera lo mismo que con `/nointro`.
@@ -823,7 +820,7 @@ Hasta la versión 1.0.0 la herramienta era un proyecto de Godot: había que desc
   | F12 | 0x7B | 0x428A43, 0x428A61, 0x44B0EA, 0x44B0FE, 0x44B292 | mapa a pantalla completa |
   | M (mod) | 0x4D | cueva: `mkey_open` / `mkey_close` | carta de navegación |
 
-- **El cambio** (`KEY_SITES`, `F12_HOOKED_SITES` y `CAVE_KEY_SITES` en `src/patcher.rs`): en cada instrucción se escribe la dirección `0x6E26B0 + VK` de la tecla nueva, o el VK en las de Pausa. Con la tecla M añadida, 0x428A43 y 0x44B0EA son saltos a la cueva, y esa lectura de F12 está en la cueva (desplazamientos 0x2DD, 0x2EE y 0x2FA). Las de M están en 0x277, 0x281, 0x2E8 y 0x2F4.
+- **El cambio** (`KEY_SITES` y `CAVE_KEY_SITES` en `src/patcher.rs`): en cada instrucción se escribe la dirección `0x6E26B0 + VK` de la tecla nueva, o el VK en las de Pausa. 0x428A43 y 0x44B0EA son saltos a la cueva de la tecla M, y esa lectura de F12 está en la cueva (desplazamientos 0x2DD, 0x2EE y 0x2FA). Las de M están en 0x277, 0x281, 0x2E8 y 0x2F4.
 - **Teclas permitidas:** Pausa, F1–F9, F11, F12 y las letras salvo la S. Quedan fuera las que ya hacen algo (números, Esc, Intro, Tab, flechas, + y −, Ctrl+S…) y F10, que Windows trata como tecla de sistema. La herramienta no instala dos atajos con la misma tecla.
 - **Reinstalar y restaurar:** `installed_keys` lee las teclas de un programa ya parcheado, para reinstalar con las mismas. `recover_original` vuelve a poner los bytes originales de todos los sitios. La autoprueba reinstala con Pausa → P y F12 → N y lo comprueba.
 - **Sin probar en el juego.**

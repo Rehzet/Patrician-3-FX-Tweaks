@@ -3,7 +3,7 @@
 // files from it, always backs up what it replaces, installs, and can restore.
 //
 // One native program, nothing else to install. Command line (optional):
-//   --instalar <carpeta del juego> [--resoluciones 1280x720,1920x1080,...] [--sin-tecla-m] [--con-videos] [--atajos pausa=P,f12=N,...]
+//   --instalar <carpeta del juego> [--resoluciones 1280x720,1920x1080,...] [--con-videos] [--atajos pausa=P,f12=N,...]
 //   --restaurar <carpeta del juego>
 //   --screenshot <archivo.png>   --self-test <archivo.json>   (checks)
 #![cfg_attr(windows, windows_subsystem = "windows")]
@@ -43,10 +43,6 @@ fn parse_args() -> Args {
     let mut a = Args::default();
     for i in 0..args.len() {
         // flags without a value
-        if args[i] == "--sin-tecla-m" {
-            a.extras.m_key = false;
-            continue;
-        }
         if args[i] == "--con-videos" {
             a.extras.skip_intro = false;
             continue;

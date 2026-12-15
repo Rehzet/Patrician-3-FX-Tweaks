@@ -121,9 +121,10 @@ pub const SMALL_PATCHES: [Small; 15] = [
     Small { va: 0x428500, orig: "dd5c2438dd442438", new: "dc05d0cb71009090", what: "FUN_00428260: x + desplazamiento (ciudades)" },
 ];
 
-/// M key (optional): in the game screen it toggles the interactive sea chart (as
-/// clicking the sea minimap does); in the full-screen map it closes it like F12. Its
-/// code (mkey_open / mkey_close) is always in the cave; only these two jumps reach it.
+/// M key: in the game screen it toggles the interactive sea chart (as clicking the sea
+/// minimap does); in the full-screen map it closes it like F12. Its code (mkey_open /
+/// mkey_close) is in the cave; these two jumps reach it, and F12's reads they replace
+/// are there too.
 pub const M_KEY_PATCHES: [Small; 2] = [
     Small { va: 0x44b0ea, orig: "a02b276e00", new: "e9071a2d00", what: "tecla M abre o cierra la carta de navegación (como el minimapa, 0x493d77)" },
     Small { va: 0x428a43, orig: "a02b276e00", new: "e91f412f00", what: "tecla M cierra el mapa a pantalla completa (como F12)" },
@@ -192,11 +193,6 @@ pub const KEY_SITES: [KeySite; 18] = [
     ks(F12, 0x44b292, "c6052b276e0000", 2, false),
 ];
 
-/// F12's reads that the M key hooks replace (M_KEY_PATCHES): with M, the same read is in
-/// the cave instead.
-pub const F12_HOOKED_SITES: [KeySite; 2] =
-    [ks(F12, 0x44b0ea, "a02b276e00", 1, false), ks(F12, 0x428a43, "a02b276e00", 1, false)];
-
 /// Key addresses inside the cave (offsets from CAVE_VA): mkey_open / mkey_close.
 pub const CAVE_KEY_SITES: [(usize, u32); 7] =
     [(M, 0x277), (M, 0x281), (M, 0x2e8), (M, 0x2f4), (F12, 0x2dd), (F12, 0x2ee), (F12, 0x2fa)];
@@ -224,18 +220,15 @@ pub fn key_from_name(s: &str) -> Option<u8> {
     key_choices().into_iter().find(|&k| key_name(k).eq_ignore_ascii_case(s.trim()))
 }
 
-/// Why these keys can't be installed, or empty. M only counts when the M key is added.
-pub fn validate_keys(extras: &Extras) -> String {
+/// Why these keys can't be installed, or empty.
+pub fn validate_keys(keys: &Keys) -> String {
     let choices = key_choices();
-    let active: Vec<usize> = (0..SHORTCUTS.len()).filter(|&i| i != M || extras.m_key).collect();
-    for &i in &active {
-        if !choices.contains(&extras.keys[i]) {
-            return format!("{} no se puede usar como atajo", key_name(extras.keys[i]));
+    for (i, &k) in keys.iter().enumerate() {
+        if !choices.contains(&k) {
+            return format!("{} no se puede usar como atajo", key_name(k));
         }
-        for &j in &active {
-            if j < i && extras.keys[j] == extras.keys[i] {
-                return format!("{} está repetida en los atajos", key_name(extras.keys[i]));
-            }
+        if keys[..i].contains(&k) {
+            return format!("{} está repetida en los atajos", key_name(k));
         }
     }
     String::new()
@@ -268,13 +261,12 @@ pub fn cave_bytes(keys: &Keys) -> Vec<u8> {
     c
 }
 
-/// Writes the chosen keys into the program (after the M key hooks, if any).
-fn put_keys(d: &mut [u8], extras: &Extras) {
-    let hooked: &[KeySite] = if extras.m_key { &[] } else { &F12_HOOKED_SITES };
-    for site in KEY_SITES.iter().chain(hooked) {
-        put(d, site.va + site.at, &key_bytes(site, extras.keys[site.shortcut]));
+/// Writes the chosen keys into the program.
+fn put_keys(d: &mut [u8], keys: &Keys) {
+    for site in &KEY_SITES {
+        put(d, site.va + site.at, &key_bytes(site, keys[site.shortcut]));
     }
-    put(d, CAVE_VA, &cave_bytes(&extras.keys));
+    put(d, CAVE_VA, &cave_bytes(keys));
 }
 
 /// The keys a program carries (defaults when it isn't patched).
@@ -304,24 +296,21 @@ pub fn installed_keys(d: &[u8]) -> Keys {
 /// Optional features the person can leave out, and the shortcuts' keys.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Extras {
-    pub m_key: bool,
     pub skip_intro: bool,
     pub keys: Keys,
 }
 
 impl Default for Extras {
     fn default() -> Self {
-        Extras { m_key: true, skip_intro: true, keys: DEFAULT_KEYS }
+        Extras { skip_intro: true, keys: DEFAULT_KEYS }
     }
 }
 
 /// Which optional features a patched program carries.
 pub fn installed_extras(d: &[u8]) -> Extras {
-    let m_key = d.len() >= FILE_SIZE_113
-        && M_KEY_PATCHES.iter().all(|p| bytes_at(d, p.va, p.new.len() / 2) == hex(p.new).as_slice());
     let skip_intro = d.len() >= FILE_SIZE_113
         && SKIP_INTRO_PATCHES.iter().all(|p| bytes_at(d, p.va, p.new.len() / 2) == hex(p.new).as_slice());
-    Extras { m_key, skip_intro, keys: installed_keys(d) }
+    Extras { skip_intro, keys: installed_keys(d) }
 }
 
 /// Main menu at the chosen resolution (asm/menu.S, assembled at 0x71d000 in the 0x1000
@@ -537,7 +526,7 @@ pub fn patch_exe(src: &[u8], entries: &[Res], extras: Extras) -> Result<Patched,
     if !bad.is_empty() {
         return Err(bad);
     }
-    let bad = validate_keys(&extras);
+    let bad = validate_keys(&extras.keys);
     if !bad.is_empty() {
         return Err(bad);
     }
@@ -614,17 +603,9 @@ pub fn patch_exe(src: &[u8], entries: &[Res], extras: Extras) -> Result<Patched,
         put(&mut d, s.va, &hex(s.hex));
     }
     changes.push("los 5 sitios que aplican la resolución leen la tabla nueva".into());
-    for p in &SMALL_PATCHES {
+    for p in SMALL_PATCHES.iter().chain(&M_KEY_PATCHES) {
         put(&mut d, p.va, &hex(p.new));
         changes.push(p.what.to_string());
-    }
-    if extras.m_key {
-        for p in &M_KEY_PATCHES {
-            put(&mut d, p.va, &hex(p.new));
-            changes.push(p.what.to_string());
-        }
-    } else {
-        changes.push("tecla M: no se añade (elegido así)".into());
     }
     if extras.skip_intro {
         for p in &SKIP_INTRO_PATCHES {
@@ -634,9 +615,9 @@ pub fn patch_exe(src: &[u8], entries: &[Res], extras: Extras) -> Result<Patched,
     } else {
         changes.push("vídeos de inicio: se dejan como en el original (elegido así)".into());
     }
-    put_keys(&mut d, &extras);
+    put_keys(&mut d, &extras.keys);
     for (i, (name, vk)) in SHORTCUTS.iter().enumerate() {
-        if extras.keys[i] != *vk && (i != M || extras.m_key) {
+        if extras.keys[i] != *vk {
             changes.push(format!("atajo {}: ahora con {}", name, key_name(extras.keys[i])));
         }
     }
@@ -707,14 +688,13 @@ pub fn verify_exe(d: &[u8], entries: &[Res], extras: Extras) -> Verified {
     out.menu = menu_ok;
     let cave_hex = cave_bytes(&extras.keys);
     let cave_ok = bytes_at(d, CAVE_VA, cave_hex.len()) == cave_hex.as_slice();
-    // every shortcut reads the chosen key
-    let keys_ok = KEY_SITES.iter().all(|s| bytes_at(d, s.va, s.orig.len() / 2) == key_instruction(s, &extras.keys));
-    // a feature left out keeps the game's own bytes (with F12's chosen key)
-    let m_key_clean = F12_HOOKED_SITES.iter().all(|s| bytes_at(d, s.va, s.orig.len() / 2) == key_instruction(s, &extras.keys));
+    // every shortcut reads the chosen key, and the M key reaches the cave
+    let keys_ok = KEY_SITES.iter().all(|s| bytes_at(d, s.va, s.orig.len() / 2) == key_instruction(s, &extras.keys))
+        && M_KEY_PATCHES.iter().all(|p| bytes_at(d, p.va, p.new.len() / 2) == hex(p.new).as_slice());
+    // a feature left out keeps the game's own bytes
     let intro_clean =
         SKIP_INTRO_PATCHES.iter().all(|p| bytes_at(d, p.va, p.orig.len() / 2) == hex(p.orig).as_slice());
-    let extras_ok = (if extras.m_key { out.extras.m_key } else { m_key_clean })
-        && (if extras.skip_intro { out.extras.skip_intro } else { intro_clean });
+    let extras_ok = if extras.skip_intro { out.extras.skip_intro } else { intro_clean };
     out.ok = cave_ok
         && menu_ok
         && keys_ok
@@ -1223,7 +1203,7 @@ pub fn recover_original(d: &[u8]) -> Vec<u8> {
         out[o..o + b.len()].copy_from_slice(&b);
     }
     // the shortcuts' keys
-    for s in KEY_SITES.iter().chain(&F12_HOOKED_SITES) {
+    for s in &KEY_SITES {
         put(&mut out, s.va, &hex(s.orig));
     }
     for x in &mut out[RSRC_TAIL.0..RSRC_TAIL.1] {
@@ -1658,12 +1638,10 @@ pub fn install(game_dir: &Path, entries: &[Res], extras: Extras) -> Outcome {
         return Outcome { ok: false, log };
     }
     log.push(format!("✓ Instalado: el menú del juego tendrá {} resoluciones ({}).", v.count, v.labels.join(", ")));
-    log.push(format!("✓ Tecla M para la carta de navegación: {}.", if extras.m_key { "sí" } else { "no" }));
     log.push(format!("✓ Saltar los vídeos de inicio: {}.", if extras.skip_intro { "sí" } else { "no" }));
     let keys: Vec<String> = SHORTCUTS
         .iter()
         .enumerate()
-        .filter(|&(i, _)| i != M || extras.m_key)
         .map(|(i, (name, _))| format!("{} → {}", name, key_name(extras.keys[i])))
         .collect();
     log.push(format!("✓ Atajos: {}.", keys.join(", ")));
@@ -1726,17 +1704,8 @@ mod tests {
         let entries = [Res { w: 800, h: 600 }, Res { w: 1920, h: 1080 }, Res { w: 2560, h: 1440 }];
         // Pause → P, F5 → F9, F12 → N, M → K; the rest as in the game
         let moved: Keys = [b'P', 0x78, 0x75, 0x76, 0x77, b'N', b'K'];
-        for (m_key, skip_intro, keys) in [
-            (true, true, DEFAULT_KEYS),
-            (false, false, DEFAULT_KEYS),
-            (true, false, moved),
-            (false, true, moved),
-        ] {
-            let extras = Extras { m_key, skip_intro, keys };
-            if !m_key {
-                // nothing to compare for M: the cave keeps it, but nothing reaches it
-                assert_eq!(installed_keys(&patch_exe(&src, &entries, extras).unwrap().data)[F12], keys[F12]);
-            }
+        for (skip_intro, keys) in [(true, DEFAULT_KEYS), (false, DEFAULT_KEYS), (true, moved), (false, moved)] {
+            let extras = Extras { skip_intro, keys };
             let p = patch_exe(&src, &entries, extras).expect("patch");
             let v = verify_exe(&p.data, &entries, extras);
             assert!(v.ok);
@@ -1752,18 +1721,16 @@ mod tests {
 
     #[test]
     fn keys_are_checked() {
-        let mut e = Extras::default();
-        assert!(validate_keys(&e).is_empty());
-        e.keys[1] = 0x7b; // F5's action on F12, which is taken
-        assert!(!validate_keys(&e).is_empty());
-        e.keys[1] = b'S';
-        assert!(!validate_keys(&e).is_empty());
-        e.keys[1] = b'N';
-        assert!(validate_keys(&e).is_empty());
-        e.keys[M] = b'N'; // only a clash while the M key is added
-        assert!(!validate_keys(&e).is_empty());
-        e.m_key = false;
-        assert!(validate_keys(&e).is_empty());
+        let mut k = DEFAULT_KEYS;
+        assert!(validate_keys(&k).is_empty());
+        k[1] = 0x7b; // F5's action on F12, which is taken
+        assert!(!validate_keys(&k).is_empty());
+        k[1] = b'S';
+        assert!(!validate_keys(&k).is_empty());
+        k[1] = b'N';
+        assert!(validate_keys(&k).is_empty());
+        k[M] = b'N';
+        assert!(!validate_keys(&k).is_empty());
         assert_eq!(key_from_name("pausa"), Some(0x13));
         assert_eq!(key_from_name("f11"), Some(0x7a));
         assert_eq!(key_from_name("F10"), None);

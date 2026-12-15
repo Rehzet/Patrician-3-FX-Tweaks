@@ -353,10 +353,10 @@ impl App {
         let r = patcher::install(&dir, &self.entries, self.extras);
         self.log_result(&r);
         if r.ok {
-            let m_key = if self.extras.m_key { " La tecla M abre la carta de navegación." } else { "" };
+            let m_key = patcher::key_name(self.extras.keys[patcher::M]);
             self.log.push(vec![
                 ("Hecho.".into(), pal().green),
-                (format!(" En el juego, Opciones → Resolución de pantalla: los botones − y + recorren toda la lista. Se aplica al empezar o cargar una partida.{}", m_key), pal().green),
+                (format!(" En el juego, Opciones → Resolución de pantalla: los botones − y + recorren toda la lista. Se aplica al empezar o cargar una partida. La tecla {} abre la carta de navegación.", m_key), pal().green),
             ]);
             self.log.push(plain(WARNING, pal().orange));
         }
@@ -531,10 +531,6 @@ impl App {
 
         Self::heading(ui, "Funciones extra");
         ui.checkbox(
-            &mut self.extras.m_key,
-            RichText::new("Tecla M: abre y cierra la carta de navegación").color(pal().text),
-        );
-        ui.checkbox(
             &mut self.extras.skip_intro,
             RichText::new("Saltar los vídeos de inicio").color(pal().text),
         );
@@ -544,19 +540,16 @@ impl App {
         let choices = patcher::key_choices();
         egui::Grid::new("atajos").num_columns(4).spacing([12.0, 6.0]).show(ui, |ui| {
             for (i, (name, _)) in patcher::SHORTCUTS.iter().enumerate() {
-                let enabled = i != patcher::M || self.extras.m_key;
-                ui.add_enabled(enabled, egui::Label::new(RichText::new(*name).color(pal().text)));
+                ui.label(RichText::new(*name).color(pal().text));
                 let key = &mut self.extras.keys[i];
-                ui.add_enabled_ui(enabled, |ui| {
-                    egui::ComboBox::from_id_salt(("atajo", i))
-                        .width(90.0)
-                        .selected_text(patcher::key_name(*key))
-                        .show_ui(ui, |ui| {
-                            for &k in &choices {
-                                ui.selectable_value(key, k, patcher::key_name(k));
-                            }
-                        });
-                });
+                egui::ComboBox::from_id_salt(("atajo", i))
+                    .width(90.0)
+                    .selected_text(patcher::key_name(*key))
+                    .show_ui(ui, |ui| {
+                        for &k in &choices {
+                            ui.selectable_value(key, k, patcher::key_name(k));
+                        }
+                    });
                 if i % 2 == 1 {
                     ui.end_row();
                 }
@@ -577,7 +570,7 @@ impl App {
         );
         let mut bad = patcher::validate(&self.entries);
         if bad.is_empty() {
-            bad = patcher::validate_keys(&self.extras);
+            bad = patcher::validate_keys(&self.extras.keys);
         }
         let can_install = bad.is_empty() && self.game_dir.is_some() && self.folder_problem.is_none();
         let install_text = if !bad.is_empty() {
@@ -744,7 +737,6 @@ impl App {
                 && map.map(|b| b.w) == Some(3440);
             // reinstall with the extras unticked: the game keeps its own bytes there
             // and with other keys: Pause on P, F12's map on N
-            self.extras.m_key = false;
             self.extras.skip_intro = false;
             self.extras.keys[patcher::PAUSE] = b'P';
             self.extras.keys[patcher::F12] = b'N';
@@ -752,10 +744,8 @@ impl App {
             let exe2 = patcher::read(&t.join("Patrician3.exe"));
             let v2 = patcher::verify_exe(&exe2, &self.entries, self.extras);
             let got2 = patcher::installed_extras(&exe2);
-            let without_m = r2.ok && v2.ok && !got2.m_key;
             let without_intro = r2.ok && v2.ok && !got2.skip_intro;
             let keys_moved = r2.ok && v2.ok && got2.keys[patcher::PAUSE] == b'P' && got2.keys[patcher::F12] == b'N';
-            self.extras.m_key = true;
             self.extras.skip_intro = true;
             self.extras.keys = patcher::DEFAULT_KEYS;
             let rr = self.restore();
@@ -764,15 +754,13 @@ impl App {
                 && back == original_exe
                 && !t.join("images").join("Vollansichtskarte_3440x1440.bmp").exists()
                 && !patcher::is_installed(&t);
-            ok = installed && v.extras.m_key && v.extras.skip_intro && without_m && without_intro && keys_moved && restored;
+            ok = installed && v.extras.skip_intro && without_intro && keys_moved && restored;
             detail = format!(
-                "instalado con copia de seguridad ({} archivos en la lista, exe original guardado: {}), {} entradas en el menú, tecla M {}, sin vídeos de inicio {}; reinstalado sin tecla M: {}, con vídeos: {}, atajos Pausa → P y F12 → N: {}; restaurado: exe original {}, archivos añadidos borrados {}",
+                "instalado con copia de seguridad ({} archivos en la lista, exe original guardado: {}), {} entradas en el menú, sin vídeos de inicio {}; reinstalado con vídeos: {}, atajos Pausa → P y F12 → N: {}; restaurado: exe original {}, archivos añadidos borrados {}",
                 m.len(),
                 backup_exe == original_exe,
                 v.count,
-                v.extras.m_key,
                 v.extras.skip_intro,
-                without_m,
                 without_intro,
                 keys_moved,
                 back == original_exe,

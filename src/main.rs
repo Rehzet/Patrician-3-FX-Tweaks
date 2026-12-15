@@ -62,7 +62,7 @@ fn parse_args() -> Args {
                     let (name, key) = part.split_once('=').unwrap_or((part, ""));
                     let slot = patcher::SHORTCUTS.iter().position(|(n, _, _)| n.eq_ignore_ascii_case(name.trim()));
                     match (slot, patcher::key_from_name(key)) {
-                        (Some(i), Some(k)) => a.extras.keys[i] = k,
+                        (Some(i), Some(k)) => patcher::set_key(&mut a.extras.keys, i, k),
                         _ => eprintln!("⚠ Atajo no válido, se ignora: {}", part),
                     }
                 }
@@ -132,7 +132,7 @@ fn main() {
     let checks = a.shot.is_some() || a.test.is_some();
     let mut vp = eframe::egui::ViewportBuilder::default()
         .with_title("Patrician III - Nuevas resoluciones")
-        .with_inner_size([760.0, 640.0])
+        .with_inner_size([760.0, 720.0])
         .with_min_inner_size([600.0, 560.0]);
     if checks {
         // a check run must never take the person's focus

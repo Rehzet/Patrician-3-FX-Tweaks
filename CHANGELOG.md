@@ -6,6 +6,12 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 
 ## [Unreleased]
 
+### Fixed
+- **La ventana ya no corta el final**: con su tamaño inicial se ven todos los pasos, y si la haces más pequeña se puede desplazar.
+- **Elegir una carpeta sin el mod** después de otra que lo tenía vuelve a los atajos y vídeos de inicio de serie, salvo los que hayas cambiado.
+- **`--atajos` con una tecla ocupada** intercambia las teclas de los dos atajos, como la ventana, en lugar de fallar.
+- Los avisos del registro salen en naranja.
+
 ## [2.6.1] - 2026-12-15
 
 ### Fixed

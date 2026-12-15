@@ -117,6 +117,7 @@ pub struct App {
     drawn_install: bool,
     drawn_restore: bool,
     drawn_extras: bool,
+    drawn_keys: bool,
     drawn_log_toggle: bool,
 }
 
@@ -205,6 +206,7 @@ impl App {
             drawn_install: false,
             drawn_restore: false,
             drawn_extras: false,
+            drawn_keys: false,
             drawn_log_toggle: false,
         };
         app.fill_list();
@@ -538,6 +540,33 @@ impl App {
         );
         self.drawn_extras = true;
 
+        Self::heading(ui, "Atajos de teclado");
+        let choices = patcher::key_choices();
+        egui::Grid::new("atajos").num_columns(4).spacing([12.0, 6.0]).show(ui, |ui| {
+            for (i, (name, _)) in patcher::SHORTCUTS.iter().enumerate() {
+                let enabled = i != patcher::M || self.extras.m_key;
+                ui.add_enabled(enabled, egui::Label::new(RichText::new(*name).color(pal().text)));
+                let key = &mut self.extras.keys[i];
+                ui.add_enabled_ui(enabled, |ui| {
+                    egui::ComboBox::from_id_salt(("atajo", i))
+                        .width(90.0)
+                        .selected_text(patcher::key_name(*key))
+                        .show_ui(ui, |ui| {
+                            for &k in &choices {
+                                ui.selectable_value(key, k, patcher::key_name(k));
+                            }
+                        });
+                });
+                if i % 2 == 1 {
+                    ui.end_row();
+                }
+            }
+        });
+        if ui.button("Restablecer atajos").clicked() {
+            self.extras.keys = patcher::DEFAULT_KEYS;
+        }
+        self.drawn_keys = true;
+
         Self::heading(ui, "Instalar o deshacer");
         Self::label(
             ui,
@@ -546,7 +575,10 @@ impl App {
                 patcher::BACKUP_DIR
             ),
         );
-        let bad = patcher::validate(&self.entries);
+        let mut bad = patcher::validate(&self.entries);
+        if bad.is_empty() {
+            bad = patcher::validate_keys(&self.extras);
+        }
         let can_install = bad.is_empty() && self.game_dir.is_some() && self.folder_problem.is_none();
         let install_text = if !bad.is_empty() {
             bad
@@ -711,25 +743,30 @@ impl App {
                 && patcher::ini_value(&accel, "SCREEN9", "Size") == "3440 1440"
                 && map.map(|b| b.w) == Some(3440);
             // reinstall with the extras unticked: the game keeps its own bytes there
+            // and with other keys: Pause on P, F12's map on N
             self.extras.m_key = false;
             self.extras.skip_intro = false;
+            self.extras.keys[patcher::PAUSE] = b'P';
+            self.extras.keys[patcher::F12] = b'N';
             let r2 = self.install();
             let exe2 = patcher::read(&t.join("Patrician3.exe"));
             let v2 = patcher::verify_exe(&exe2, &self.entries, self.extras);
             let got2 = patcher::installed_extras(&exe2);
             let without_m = r2.ok && v2.ok && !got2.m_key;
             let without_intro = r2.ok && v2.ok && !got2.skip_intro;
+            let keys_moved = r2.ok && v2.ok && got2.keys[patcher::PAUSE] == b'P' && got2.keys[patcher::F12] == b'N';
             self.extras.m_key = true;
             self.extras.skip_intro = true;
+            self.extras.keys = patcher::DEFAULT_KEYS;
             let rr = self.restore();
             let back = patcher::sha256(&patcher::read(&t.join("Patrician3.exe")));
             let restored = rr.ok
                 && back == original_exe
                 && !t.join("images").join("Vollansichtskarte_3440x1440.bmp").exists()
                 && !patcher::is_installed(&t);
-            ok = installed && v.extras.m_key && v.extras.skip_intro && without_m && without_intro && restored;
+            ok = installed && v.extras.m_key && v.extras.skip_intro && without_m && without_intro && keys_moved && restored;
             detail = format!(
-                "instalado con copia de seguridad ({} archivos en la lista, exe original guardado: {}), {} entradas en el menú, tecla M {}, sin vídeos de inicio {}; reinstalado sin tecla M: {}, con vídeos: {}; restaurado: exe original {}, archivos añadidos borrados {}",
+                "instalado con copia de seguridad ({} archivos en la lista, exe original guardado: {}), {} entradas en el menú, tecla M {}, sin vídeos de inicio {}; reinstalado sin tecla M: {}, con vídeos: {}, atajos Pausa → P y F12 → N: {}; restaurado: exe original {}, archivos añadidos borrados {}",
                 m.len(),
                 backup_exe == original_exe,
                 v.count,
@@ -737,17 +774,18 @@ impl App {
                 v.extras.skip_intro,
                 without_m,
                 without_intro,
+                keys_moved,
                 back == original_exe,
                 restored
             );
         }
         steps.push(serde_json::json!({"step": "act", "passed": ok, "detail": detail}));
 
-        let hud_ok = self.drawn_log_toggle && self.drawn_extras && self.drawn_warning && self.drawn_install && self.drawn_restore;
+        let hud_ok = self.drawn_log_toggle && self.drawn_extras && self.drawn_keys && self.drawn_warning && self.drawn_install && self.drawn_restore;
         steps.push(serde_json::json!({
             "step": "hud",
             "passed": hud_ok,
-            "detail": "aviso de resoluciones incompatibles, carpeta, lista, funciones extra, Instalar, Restaurar y botón del registro",
+            "detail": "aviso de resoluciones incompatibles, carpeta, lista, funciones extra, atajos, Instalar, Restaurar y botón del registro",
         }));
 
         if let Some(path) = self.test.take() {

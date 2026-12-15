@@ -3,7 +3,7 @@
 // files from it, always backs up what it replaces, installs, and can restore.
 //
 // One native program, nothing else to install. Command line (optional):
-//   --instalar <carpeta del juego> [--resoluciones 1280x720,1920x1080,...] [--sin-tecla-m] [--con-videos]
+//   --instalar <carpeta del juego> [--resoluciones 1280x720,1920x1080,...] [--sin-tecla-m] [--con-videos] [--atajos pausa=P,f12=N,...]
 //   --restaurar <carpeta del juego>
 //   --screenshot <archivo.png>   --self-test <archivo.json>   (checks)
 #![cfg_attr(windows, windows_subsystem = "windows")]
@@ -60,6 +60,17 @@ fn parse_args() -> Args {
             "--self-test" => a.test = Some(abs(v)),
             "--instalar" | "--make-mod" => a.install = Some(abs(v)),
             "--restaurar" => a.restore = Some(abs(v)),
+            "--atajos" => {
+                // e.g. --atajos pausa=P,f12=N: shortcut (by the game's own key) = new key
+                for part in v.split(',').filter(|s| !s.is_empty()) {
+                    let (name, key) = part.split_once('=').unwrap_or((part, ""));
+                    let slot = patcher::SHORTCUTS.iter().position(|(n, _)| n.eq_ignore_ascii_case(name.trim()));
+                    match (slot, patcher::key_from_name(key)) {
+                        (Some(i), Some(k)) => a.extras.keys[i] = k,
+                        _ => eprintln!("⚠ Atajo no válido, se ignora: {}", part),
+                    }
+                }
+            }
             "--resoluciones" => {
                 // e.g. --resoluciones 1280x720,1920x1080,2560x1440 (800 x 600 always comes first)
                 let mut chosen = Vec::new();

@@ -50,6 +50,7 @@ Documentación técnica completa de la modificación de `Patrician3.exe`: pasar 
 28. [La herramienta, sin Godot (Rust)](#28-la-herramienta-sin-godot-rust)
 29. [Saltar los vídeos de inicio](#29-saltar-los-vídeos-de-inicio)
 30. [Resoluciones que admite la pantalla](#30-resoluciones-que-admite-la-pantalla)
+31. [Atajos de teclado personalizables](#31-atajos-de-teclado-personalizables)
 
 ---
 
@@ -806,3 +807,23 @@ Hasta la versión 1.0.0 la herramienta era un proyecto de Godot: había que desc
   - Linux: `xrandr --query` (Wine saca de ahí sus modos, también con XWayland), solo la salida `primary` o, si no hay, todas las conectadas; sin los entrelazados. Si no hay `xrandr`, los `modes` de las salidas conectadas en `/sys/class/drm`.
 - **Qué hace con ella:** la lista por defecto deja fuera las que la pantalla no admite (800 x 600 se queda siempre). En la ventana salen en naranja, con una explicación al pasar el ratón. Si se marcan igualmente, se instala, pero el registro avisa. Lo mismo en la línea de órdenes. Si no se puede leer la lista, no se marca nada en naranja y la ventana lo dice.
 - **Sin cambiar en el juego:** el programa sigue cerrándose si se elige un tamaño no admitido; evitar eso exigiría tocar el cambio de modo de partida (`FUN_00453a70` / `FUN_004117a0`) y probarlo en el juego.
+
+## 31. Atajos de teclado personalizables
+
+- **Cómo lee el juego las teclas.** Al pulsar una tecla, 0x415945 hace `or [0x6E26B0 + VK], 3`. Cada atajo lee su byte por dirección fija, lo «envejece» y lo borra. Pausa es distinta: el manejador de teclas de la pantalla de juego (0x44B360) compara el código de la tecla con 0x13.
+- **Qué hace cada uno:**
+
+  | Atajo | VK | Dónde | Qué abre |
+  |---|---|---|---|
+  | Pausa | 0x13 | `cmp esi,0x13` en 0x44B76D, 0x44B844 y 0x44B86D | comando 0xC9 con 4; las mismas líneas tratan + y − del teclado numérico |
+  | F5 | 0x74 | 0x45420B, 0x45421F, 0x4542C6 | `FUN_004516d0`, sin identificar |
+  | F6 | 0x75 | 0x44B02E, 0x44B042, 0x44B2EF | `[0x6F4040]`, `FUN_0049c620`, sin identificar |
+  | F7 | 0x76 | 0x44B06E, 0x44B082, 0x44B2A5 | botón `obj+0x18C0`, `[0x6F4050]`, `FUN_004a39e0`, sin identificar |
+  | F8 | 0x77 | 0x454247, 0x45425B, 0x45429D | carta de navegación: `[0x6F34C0]` vfunc 0xCC/0x34 con 1, vista de la ciudad con 0 |
+  | F12 | 0x7B | 0x428A43, 0x428A61, 0x44B0EA, 0x44B0FE, 0x44B292 | mapa a pantalla completa |
+  | M (mod) | 0x4D | cueva: `mkey_open` / `mkey_close` | carta de navegación |
+
+- **El cambio** (`KEY_SITES`, `F12_HOOKED_SITES` y `CAVE_KEY_SITES` en `src/patcher.rs`): en cada instrucción se escribe la dirección `0x6E26B0 + VK` de la tecla nueva, o el VK en las de Pausa. Con la tecla M añadida, 0x428A43 y 0x44B0EA son saltos a la cueva, y esa lectura de F12 está en la cueva (desplazamientos 0x2DD, 0x2EE y 0x2FA). Las de M están en 0x277, 0x281, 0x2E8 y 0x2F4.
+- **Teclas permitidas:** Pausa, F1–F9, F11, F12 y las letras salvo la S. Quedan fuera las que ya hacen algo (números, Esc, Intro, Tab, flechas, + y −, Ctrl+S…) y F10, que Windows trata como tecla de sistema. La herramienta no instala dos atajos con la misma tecla.
+- **Reinstalar y restaurar:** `installed_keys` lee las teclas de un programa ya parcheado, para reinstalar con las mismas. `recover_original` vuelve a poner los bytes originales de todos los sitios. La autoprueba reinstala con Pausa → P y F12 → N y lo comprueba.
+- **Sin probar en el juego.** Una letra como atajo también salta mientras se escribe en un campo de texto, igual que la M.

@@ -328,8 +328,9 @@ pub fn installed_extras(d: &[u8]) -> Extras {
 /// bytes the mod adds to the end of .rsrc): setmode +0x0 (entry of FUN_004117a0),
 /// present +0x1ae (the offscreen -> back buffer copy at 0x40d6e1, and the two copies
 /// of the loading screen at 0x45b695 and 0x459701), mouse +0x328
-/// (OnMouseMove, 0x415a90). Data: DDBLTFX at 0x71d800, our surface at 0x71d900,
-/// DDSURFACEDESC at 0x71d980.
+/// (OnMouseMove, 0x415a90), typing +0x3a2 / pretype +0x3d2 / gamekey +0x3e1 (no
+/// shortcuts while typing). Data: the key a text field took at 0x71d7f0, DDBLTFX at
+/// 0x71d800, our surface at 0x71d900, DDSURFACEDESC at 0x71d980.
 pub const MENU_VA: u32 = 0x71d000;
 pub const MENU_HEX: &str = include_str!("../asm/menu.hex");
 
@@ -341,7 +342,7 @@ pub struct MenuHook {
     pub what: &'static str,
 }
 
-pub const MENU_HOOKS: [MenuHook; 5] = [
+pub const MENU_HOOKS: [MenuHook; 8] = [
     MenuHook { va: 0x4117a0, to: 0x0, op: 0xe9, orig: "a1b0276e00", what: "menú principal: el modo 800x600 pasa a la resolución elegida (FUN_004117a0)" },
     MenuHook { va: 0x40d6e1, to: 0x1ae, op: 0xe8, orig: "e85a230000", what: "menú principal: la imagen de 800x600 se amplía y centra en pantalla (0x40d6e1)" },
     MenuHook { va: 0x415a90, to: 0x328, op: 0xe9, orig: "a1d0276e00", what: "menú principal: el ratón se traduce al menú ampliado (OnMouseMove)" },
@@ -350,6 +351,10 @@ pub const MENU_HOOKS: [MenuHook; 5] = [
     // loop, with its own offscreen -> back buffer copy: FUN_0045b600 and FUN_00459100.
     MenuHook { va: 0x45b695, to: 0x1ae, op: 0xe8, orig: "e8a643fbff", what: "pantalla de carga: se amplía y centra igual que el menú (0x45b695)" },
     MenuHook { va: 0x459701, to: 0x1ae, op: 0xe8, orig: "e83a63fbff", what: "pantalla de espera: se amplía y centra igual que el menú (0x459701)" },
+    // Typing in a text field doesn't fire shortcuts: typing / pretype / gamekey.
+    MenuHook { va: 0x415cb0, to: 0x3a2, op: 0xe9, orig: "81ec040100", what: "al escribir en un campo de texto, la letra o el número no cuenta como atajo (FUN_00415cb0)" },
+    MenuHook { va: 0x44b395, to: 0x3d2, op: 0xe8, orig: "e886fefbff", what: "pantalla de juego: se anota si un campo de texto se queda la tecla (0x44b395)" },
+    MenuHook { va: 0x44b39a, to: 0x3e1, op: 0xe9, orig: "83fe1b7526", what: "pantalla de juego: no trata como atajo la tecla escrita en un campo de texto (0x44b39a)" },
 ];
 pub const RSRC_GROW: u32 = 0x1000;
 pub const FILE_SIZE_113: usize = 0x2d4000;
@@ -1155,7 +1160,10 @@ pub fn registry_file() -> Vec<u8> {
 /// (file offset, original bytes), plus the zero tail of .rsrc. Used to rebuild the
 /// untouched 1.13 program from one that already has the mod but no backup (copied by
 /// hand); the result must match SHA_113_FX exactly or it is not used.
-pub const UNPATCH_REGIONS: [(usize, &str); 41] = [
+pub const UNPATCH_REGIONS: [(usize, &str); 44] = [
+    (0x15cb0, "81ec040100"),
+    (0x4b395, "e886fefbff"),
+    (0x4b39a, "83fe1b7526"),
     (0x298, "40680000"),
     (0x2a0, "00700000"),
     (0x170, "00d03100"),

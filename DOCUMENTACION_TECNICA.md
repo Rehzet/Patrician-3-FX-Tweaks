@@ -737,7 +737,7 @@ El repositorio ya no lleva archivos del juego. La herramienta los lee de la inst
 - **Ratón:** `OnMouseMove` (0x415A90) calcula `cursor = punto * 0x6E27D0 / 0x6DE63C` (ancho lógico / ancho de ventana). Los cursores son `0x6DE640` (x) y `0x6DE638` (y).
 - `sgl_SetScreenDimensions` (`FUN_004103f0`) no desplaza el dibujo 2D (probado).
 
-### 27.2 Solución (`asm/menu.S`, 930 bytes en 0x71D000)
+### 27.2 Solución (`asm/menu.S` en 0x71D000; el menú ocupa los primeros 930 bytes)
 `.rsrc` crece 0x1000 bytes: `VirtualSize` y `SizeOfRawData` pasan a 0x8000 y `SizeOfImage` a 0x31E000. El archivo pasa a medir 0x2D5000.
 - **`setmode`** (entrada de `FUN_004117a0`, `a1 b0 27 6e 00` → `jmp`):
   - Si se pide 800x600, lee `AUFLOESUNG` de `.\P2.CFG` (`GetPrivateProfileIntA`, con los textos del propio juego) y toma `tabla[índice]`.
@@ -826,4 +826,15 @@ Hasta la versión 1.0.0 la herramienta era un proyecto de Godot: había que desc
 - **El cambio** (`KEY_SITES`, `F12_HOOKED_SITES` y `CAVE_KEY_SITES` en `src/patcher.rs`): en cada instrucción se escribe la dirección `0x6E26B0 + VK` de la tecla nueva, o el VK en las de Pausa. Con la tecla M añadida, 0x428A43 y 0x44B0EA son saltos a la cueva, y esa lectura de F12 está en la cueva (desplazamientos 0x2DD, 0x2EE y 0x2FA). Las de M están en 0x277, 0x281, 0x2E8 y 0x2F4.
 - **Teclas permitidas:** Pausa, F1–F9, F11, F12 y las letras salvo la S. Quedan fuera las que ya hacen algo (números, Esc, Intro, Tab, flechas, + y −, Ctrl+S…) y F10, que Windows trata como tecla de sistema. La herramienta no instala dos atajos con la misma tecla.
 - **Reinstalar y restaurar:** `installed_keys` lee las teclas de un programa ya parcheado, para reinstalar con las mismas. `recover_original` vuelve a poner los bytes originales de todos los sitios. La autoprueba reinstala con Pausa → P y F12 → N y lo comprueba.
-- **Sin probar en el juego.** Una letra como atajo también salta mientras se escribe en un campo de texto, igual que la M.
+- **Sin probar en el juego.**
+
+### 31.1 Sin atajos al escribir en un campo de texto
+
+- **El problema.** Al pulsar una tecla, 0x415940 marca su byte en la tabla y después pasa la tecla a la pantalla. Los atajos leen el byte más tarde, en el bucle de fotogramas, sin mirar si se está escribiendo. Además, el manejador de teclas de la pantalla de juego (0x44B360) trata los números (grupos) y Pausa con el código de la tecla del mismo evento.
+- **Cómo sabe el juego que se escribe.** El manejador base (0x40B220) pasa la tecla al elemento con el foco (`[obj+0xC4]`, vfunc 0x1C). Los dos tipos de campo de texto (vfunc en 0x41ED40 y 0x482F20) comprueban si se están editando (vfunc 0xC4) y convierten la tecla en carácter con `FUN_00415cb0` (`GetKeyboardState` + `ToAscii`). Nada más llama a esa función.
+- **El cambio** (`asm/menu.S`, ahora 1034 bytes):
+  - `typing` (entrada de `FUN_00415cb0`, `81 ec 04 01 00` → `jmp`): si la tecla es una letra o un número, borra su byte de la tabla y la apunta en 0x71D7F0.
+  - `pretype` (0x44B395, `call 0x40B220` → `call pretype`): borra esa nota antes de pasar la tecla al elemento con el foco.
+  - `gamekey` (0x44B39A, `cmp esi,0x1B; jne` → `jmp`): si el campo de texto se quedó la tecla, salta al final del manejador (0x44B89F, como hace Esc); si no, sigue igual.
+- Así no salta ningún atajo en una letra (M, F12 o F5–F8 movidos a una letra, Pausa en una letra) ni la selección de grupos con los números. Las teclas F, Pausa, Esc e Intro siguen funcionando igual mientras se escribe.
+- **Sin probar en el juego**: probado con la autoprueba y la prueba de instalar y restaurar.

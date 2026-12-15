@@ -9,6 +9,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 ### Added
 - **Atajos de teclado personalizables**: nuevo apartado «Atajos de teclado» para cambiar la tecla de Pausa, F5, F6, F7, F8, F12 y M. Se puede usar Pausa, F1–F9, F11, F12 o una letra salvo la S, y la herramienta no deja instalar dos atajos con la misma tecla. Desde la línea de órdenes: `--atajos pausa=P,f12=N`.
 
+### Fixed
+- **Escribir en un campo de texto ya no activa atajos**: las letras y los números que escribes no abren la carta de navegación con la M, no cambian de grupo con los números ni activan los atajos que hayas puesto en una letra.
+
 ## [2.5.0] - 2026-12-15
 
 ### Changed

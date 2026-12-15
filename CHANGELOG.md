@@ -6,6 +6,18 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 
 ## [Unreleased]
 
+### Added
+- **Atajos de teclado personalizables**: nuevo apartado «Atajos de teclado» para cambiar la tecla de Pausa, F5 (ciudad o barcos en la barra superior), F6 (información de la flota), F7 (correo), F12 (avance rápido) y M (abrir y cerrar el mapa). Se puede usar Pausa, F1–F7, F9, F11, F12 o una letra salvo la S, y la herramienta no deja instalar dos atajos con la misma tecla. Desde la línea de órdenes: `--atajos pausa=P,f12=N`.
+
+### Changed
+- **La tecla M ya no es opcional**: se instala siempre, y la casilla «Tecla M» de Funciones extra desaparece. Si no quieres usar la M, cámbiala por otra tecla en «Atajos de teclado».
+
+### Removed
+- La opción `--sin-tecla-m` de la línea de órdenes. Para mover la tecla M: `--atajos m=K`.
+
+### Fixed
+- **Escribir en un campo de texto ya no activa atajos**: los espacios, las letras y los números que escribes no cierran ventanas con la barra espaciadora, no abren la carta de navegación con la M, no cambian de grupo con los números ni activan los atajos que hayas puesto en una letra.
+
 ## [2.5.0] - 2026-12-15
 
 ### Changed

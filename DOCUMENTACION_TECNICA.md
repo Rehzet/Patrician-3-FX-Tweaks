@@ -50,6 +50,7 @@ Documentación técnica completa de la modificación de `Patrician3.exe`: pasar 
 28. [La herramienta, sin Godot (Rust)](#28-la-herramienta-sin-godot-rust)
 29. [Saltar los vídeos de inicio](#29-saltar-los-vídeos-de-inicio)
 30. [Resoluciones que admite la pantalla](#30-resoluciones-que-admite-la-pantalla)
+31. [Atajos de teclado personalizables](#31-atajos-de-teclado-personalizables)
 
 ---
 
@@ -689,13 +690,10 @@ La persona quería que M abriera la **carta de navegación** (la vista interacti
   - una tercera M la abre de nuevo.
   - El `.exe` de la herramienta es idéntico byte a byte al probado.
 
-### 25.5 La tecla M es opcional
-- Los dos desvíos de la tecla M (0x44B0EA y 0x428A43) están aparte, en `M_KEY_PATCHES`, y solo se escriben si la persona marca la casilla «Tecla M» (o si no usa `--sin-tecla-m`).
-- `mkey_open` y `mkey_close` siguen en el código nuevo aunque no se use la tecla: sin los desvíos nadie salta a ellos, y así el resto de las direcciones no cambia.
-- Sin la tecla M, esos dos sitios conservan los bytes originales (`a0 2b 27 6e 00`), y `verify_exe` lo comprueba.
-- Al elegir una carpeta con el mod instalado, `installed_extras` lee el `.exe` para marcar o desmarcar la casilla según lo que tenga.
-- Reinstalar siempre parte del `.exe` original guardado en la copia de seguridad, así que se puede quitar o volver a poner la tecla M sin restaurar antes.
-- La autoprueba instala con la tecla M, reinstala sin ella y restaura.
+### 25.5 La tecla M ya no es opcional
+- Hasta la 2.5.0, los dos desvíos de la tecla M (0x44B0EA y 0x428A43, en `M_KEY_PATCHES`) solo se escribían si la persona marcaba la casilla «Tecla M» (o no usaba `--sin-tecla-m`).
+- Desde que los atajos se pueden cambiar (§31), la casilla y `--sin-tecla-m` ya no existen: la tecla M se instala siempre y su tecla se elige en «Atajos de teclado». `verify_exe` comprueba los dos desvíos.
+- Un `.exe` instalado con una versión anterior sin la tecla M se reinstala igual: reinstalar siempre parte del `.exe` original guardado en la copia de seguridad, y `recover_original` restaura esos dos sitios.
 
 ## 26. Herramienta para cualquier persona: carpeta del juego, copia de seguridad obligatoria y restauración
 
@@ -736,7 +734,7 @@ El repositorio ya no lleva archivos del juego. La herramienta los lee de la inst
 - **Ratón:** `OnMouseMove` (0x415A90) calcula `cursor = punto * 0x6E27D0 / 0x6DE63C` (ancho lógico / ancho de ventana). Los cursores son `0x6DE640` (x) y `0x6DE638` (y).
 - `sgl_SetScreenDimensions` (`FUN_004103f0`) no desplaza el dibujo 2D (probado).
 
-### 27.2 Solución (`asm/menu.S`, 930 bytes en 0x71D000)
+### 27.2 Solución (`asm/menu.S` en 0x71D000; el menú ocupa los primeros 930 bytes)
 `.rsrc` crece 0x1000 bytes: `VirtualSize` y `SizeOfRawData` pasan a 0x8000 y `SizeOfImage` a 0x31E000. El archivo pasa a medir 0x2D5000.
 - **`setmode`** (entrada de `FUN_004117a0`, `a1 b0 27 6e 00` → `jmp`):
   - Si se pide 800x600, lee `AUFLOESUNG` de `.\P2.CFG` (`GetPrivateProfileIntA`, con los textos del propio juego) y toma `tabla[índice]`.
@@ -793,7 +791,7 @@ Hasta la versión 1.0.0 la herramienta era un proyecto de Godot: había que desc
 
 - Al arrancar, el juego lanza `binkplay.exe trailer.bik Intro_1.bik Intro_2.bik Intro_3.bik … /d508` (con `/lowintro`, `/d408`). Con `Patrician3.exe /nointro` no lanza nada (probado con Wine mirando los procesos; issue #7).
 - El código está en 0x48A166: `strstr([0x6F3E68], "/nointro")` (texto en 0x69DA30, función 0x63D500). Si lo encuentra, `jne 0x48A396` (0x48A17C, `0f 85 14 02 00 00`) se salta todo el bloque que prepara y lanza `binkplay.exe`.
-- **El cambio** (`SKIP_INTRO_PATCHES`, función extra opcional como la tecla M): ese salto pasa a ser incondicional, `e9 15 02 00 00 90`. El juego arranca siempre como con `/nointro`, se abra como se abra.
+- **El cambio** (`SKIP_INTRO_PATCHES`, función extra opcional): ese salto pasa a ser incondicional, `e9 15 02 00 00 90`. El juego arranca siempre como con `/nointro`, se abra como se abra.
 - El otro `binkplay.exe` del programa (0x490E25) es el de los vídeos durante la partida y no se toca.
 - Restauración: los bytes originales están en `UNPATCH_REGIONS` (archivo 0x8A17C). La autoprueba instala con la opción, reinstala sin ella (los bytes del juego quedan intactos) y restaura.
 - **Sin probar en el juego** con el programa parcheado: se espera lo mismo que con `/nointro`.
@@ -806,3 +804,35 @@ Hasta la versión 1.0.0 la herramienta era un proyecto de Godot: había que desc
   - Linux: `xrandr --query` (Wine saca de ahí sus modos, también con XWayland), solo la salida `primary` o, si no hay, todas las conectadas; sin los entrelazados. Si no hay `xrandr`, los `modes` de las salidas conectadas en `/sys/class/drm`.
 - **Qué hace con ella:** la lista por defecto deja fuera las que la pantalla no admite (800 x 600 se queda siempre). En la ventana salen en naranja, con una explicación al pasar el ratón. Si se marcan igualmente, se instala, pero el registro avisa. Lo mismo en la línea de órdenes. Si no se puede leer la lista, no se marca nada en naranja y la ventana lo dice.
 - **Sin cambiar en el juego:** el programa sigue cerrándose si se elige un tamaño no admitido; evitar eso exigiría tocar el cambio de modo de partida (`FUN_00453a70` / `FUN_004117a0`) y probarlo en el juego.
+
+## 31. Atajos de teclado personalizables
+
+- **Cómo lee el juego las teclas.** Al pulsar una tecla, 0x415945 hace `or [0x6E26B0 + VK], 3`. Cada atajo lee su byte por dirección fija, lo «envejece» y lo borra. Pausa es distinta: el manejador de teclas de la pantalla de juego (0x44B360) compara el código de la tecla con 0x13.
+- **Qué hace cada uno:**
+
+  | Atajo | VK | Dónde | Qué abre |
+  |---|---|---|---|
+  | Pausa | 0x13 | `cmp esi,0x13` en 0x44B76D, 0x44B844 y 0x44B86D | comando 0xC9 con 4; las mismas líneas tratan + y − del teclado numérico |
+  | F5 | 0x74 | 0x45420B, 0x45421F, 0x4542C6 | barra superior: alterna entre la información de la ciudad y la de los barcos (`FUN_004516d0`) |
+  | F6 | 0x75 | 0x44B02E, 0x44B042, 0x44B2EF | panel de información de la flota (`[0x6F4040]`, `FUN_0049c620`) |
+  | F7 | 0x76 | 0x44B06E, 0x44B082, 0x44B2A5 | correo (botón `obj+0x18C0`, `[0x6F4050]`, `FUN_004a39e0`) |
+  | F8 | 0x77 | 0x454247, 0x45425B, 0x45429D | carta de navegación: `[0x6F34C0]` vfunc 0xCC/0x34 con 1, vista de la ciudad con 0. **No se puede cambiar**: M hace lo mismo, mejor |
+  | F12 | 0x7B | 0x428A43, 0x428A61, 0x44B0EA, 0x44B0FE, 0x44B292 | mapa a pantalla completa, que activa el avance rápido (en la ventana, «Avance rápido») |
+  | M (mod) | 0x4D | cueva: `mkey_open` / `mkey_close` | carta de navegación |
+
+- **El cambio** (`KEY_SITES` y `CAVE_KEY_SITES` en `src/patcher.rs`): en cada instrucción se escribe la dirección `0x6E26B0 + VK` de la tecla nueva, o el VK en las de Pausa. 0x428A43 y 0x44B0EA son saltos a la cueva de la tecla M, y esa lectura de F12 está en la cueva (desplazamientos 0x2DD, 0x2EE y 0x2FA). Las de M están en 0x277, 0x281, 0x2E8 y 0x2F4.
+- **En la ventana** (`SHORTCUTS`): cada atajo sale con lo que hace y su tecla original, por ejemplo «Abrir correo (F7)»; Pausa, solo «Pausa». En `--atajos` se nombran por la tecla original.
+- **Teclas permitidas:** Pausa, F1–F7, F9, F11, F12 y las letras salvo la S. Quedan fuera las que ya hacen algo (números, Esc, Intro, Tab, flechas, + y −, F8, Ctrl+S…) y F10, que Windows trata como tecla de sistema. La herramienta no instala dos atajos con la misma tecla.
+- **Reinstalar y restaurar:** `installed_keys` lee las teclas de un programa ya parcheado, para reinstalar con las mismas. `recover_original` vuelve a poner los bytes originales de todos los sitios. La autoprueba reinstala con Pausa → P y F12 → N y lo comprueba.
+- **Sin probar en el juego.**
+
+### 31.1 Sin atajos al escribir en un campo de texto
+
+- **El problema.** Al pulsar una tecla, 0x415940 marca su byte en la tabla y después pasa la tecla a la pantalla. Los atajos leen el byte más tarde, en el bucle de fotogramas, sin mirar si se está escribiendo. Además, el manejador de teclas de la pantalla de juego (0x44B360) trata los números (grupos) y Pausa con el código de la tecla del mismo evento.
+- **Cómo sabe el juego que se escribe.** El manejador base (0x40B220) pasa la tecla al elemento con el foco (`[obj+0xC4]`, vfunc 0x1C). Los dos tipos de campo de texto (vfunc en 0x41ED40 y 0x482F20) comprueban si se están editando (vfunc 0xC4) y convierten la tecla en carácter con `FUN_00415cb0` (`GetKeyboardState` + `ToAscii`). Nada más llama a esa función.
+- **El cambio** (`asm/menu.S`, ahora 1039 bytes):
+  - `typing` (entrada de `FUN_00415cb0`, `81 ec 04 01 00` → `jmp`): si la tecla es un espacio, una letra o un número, borra su byte de la tabla y la apunta en 0x71D7F0.
+  - `pretype` (0x44B395, `call 0x40B220` → `call pretype`): borra esa nota antes de pasar la tecla al elemento con el foco.
+  - `gamekey` (0x44B39A, `cmp esi,0x1B; jne` → `jmp`): si el campo de texto se quedó la tecla, salta al final del manejador (0x44B89F, como hace Esc); si no, sigue igual.
+- La barra espaciadora cierra algunas ventanas, igual que Esc e Intro (0x426370, 0x434D50, 0x448B8F). Así no salta ningún atajo en una letra (M, o F5–F7 o F12 movidos a una letra, Pausa en una letra) ni la selección de grupos con los números, y un espacio escrito no cierra la ventana. Las teclas F, Pausa, Esc e Intro siguen funcionando igual mientras se escribe.
+- **Sin probar en el juego**: probado con la autoprueba y la prueba de instalar y restaurar.

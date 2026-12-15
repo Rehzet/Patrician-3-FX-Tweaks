@@ -285,4 +285,53 @@ mouse:
         push 0x415a95
         ret
 
+/* Typing in a text field must not fire shortcuts. On key down the game sets
+   [0x6E26B0 + VK] (shortcuts read that byte later, in the frame loop) and then passes
+   the key to the screen; a text field being edited turns it into a character with
+   FUN_00415cb0 (GetKeyboardState + ToAscii), which nothing else calls. */
+        .set KEYS,    0x6e26b0
+        .set TYPED,   0x71d7f0          /* key a text field took in this key event, or 0 */
+
+/* typing: replaces "sub esp,0x104" at the entry of FUN_00415cb0. A space, a letter or a
+   digit is taken out of the key table, so no shortcut on it fires (Space closes some
+   windows, like Esc: 0x426370, 0x434d50, 0x448b8f), and noted for gamekey. */
+typing:
+        mov eax, [esp+4]                /* virtual key */
+        cmp eax, 0x20
+        je 2f
+        cmp eax, 0x30
+        jb 1f
+        cmp eax, 0x39
+        jbe 2f
+        cmp eax, 0x41
+        jb 1f
+        cmp eax, 0x5a
+        ja 1f
+2:      mov byte ptr [eax+KEYS], 0
+        mov [TYPED], eax
+1:      sub esp, 0x104
+        push 0x415cb6
+        ret
+
+/* pretype: replaces "call 0x40b220" at 0x44b395, where the game screen's key handler
+   (0x44b360) first passes the key to the focused element (a text field, if any). */
+pretype:
+        mov dword ptr [TYPED], 0
+        jmp 0x40b220
+
+/* gamekey: replaces "cmp esi,0x1b; jne 0x44b3c5" at 0x44b39a, right after. If the
+   text field took this key, the game screen ignores it (Pause, digit groups…). */
+gamekey:
+        cmp esi, [TYPED]
+        mov dword ptr [TYPED], 0
+        jne 3f
+        push 0x44b89f                   /* end of the handler */
+        ret
+3:      cmp esi, 0x1b
+        jne 4f
+        push 0x44b39f
+        ret
+4:      push 0x44b3c5
+        ret
+
 cave_end:

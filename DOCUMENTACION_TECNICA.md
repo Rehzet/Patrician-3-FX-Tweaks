@@ -817,7 +817,7 @@ Hasta la versión 1.0.0 la herramienta era un proyecto de Godot: había que desc
   | F6 | 0x75 | 0x44B02E, 0x44B042, 0x44B2EF | panel de información de la flota (`[0x6F4040]`, `FUN_0049c620`) |
   | F7 | 0x76 | 0x44B06E, 0x44B082, 0x44B2A5 | correo (botón `obj+0x18C0`, `[0x6F4050]`, `FUN_004a39e0`) |
   | F8 | 0x77 | 0x454247, 0x45425B, 0x45429D | carta de navegación: `[0x6F34C0]` vfunc 0xCC/0x34 con 1, vista de la ciudad con 0. **No se puede cambiar**: M hace lo mismo, mejor |
-  | F12 | 0x7B | 0x428A43, 0x428A61, 0x44B0EA, 0x44B0FE, 0x44B292 | mapa a pantalla completa; en la ventana, «Avance rápido» |
+  | F12 | 0x7B | 0x428A43, 0x428A61, 0x44B0EA, 0x44B0FE, 0x44B292 | mapa a pantalla completa, que activa el avance rápido (en la ventana, «Avance rápido») |
   | M (mod) | 0x4D | cueva: `mkey_open` / `mkey_close` | carta de navegación |
 
 - **El cambio** (`KEY_SITES` y `CAVE_KEY_SITES` en `src/patcher.rs`): en cada instrucción se escribe la dirección `0x6E26B0 + VK` de la tecla nueva, o el VK en las de Pausa. 0x428A43 y 0x44B0EA son saltos a la cueva de la tecla M, y esa lectura de F12 está en la cueva (desplazamientos 0x2DD, 0x2EE y 0x2FA). Las de M están en 0x277, 0x281, 0x2E8 y 0x2F4.

@@ -538,7 +538,7 @@ impl App {
 
         Self::heading(ui, "Atajos de teclado");
         let choices = patcher::key_choices();
-        egui::Grid::new("atajos").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+        egui::Grid::new("atajos").num_columns(4).spacing([12.0, 6.0]).show(ui, |ui| {
             for (i, (_, _, what)) in patcher::SHORTCUTS.iter().enumerate() {
                 ui.label(RichText::new(*what).color(pal().text));
                 let key = &mut self.extras.keys[i];
@@ -550,7 +550,11 @@ impl App {
                             ui.selectable_value(key, k, patcher::key_name(k));
                         }
                     });
-                ui.end_row();
+                if i % 2 == 1 {
+                    ui.end_row();
+                } else {
+                    ui.add_space(24.0);
+                }
             }
         });
         if ui.button("Restablecer atajos").clicked() {

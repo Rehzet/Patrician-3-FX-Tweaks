@@ -2124,7 +2124,7 @@ dependencies = [
 
 [[package]]
 name = "patrician3-resoluciones"
-version = "2.5.0"
+version = "2.6.0"
 dependencies = [
  "eframe",
  "epaint",

@@ -10,7 +10,7 @@ Qué incluye:
 - **Mapa a pantalla completa** (F12) centrado y sin deformar, con marco negro en pantallas panorámicas.
 - **Carta de navegación** sin el mapa repetido en pantallas anchas.
 - **Tecla M** para abrir y cerrar la carta de navegación interactiva.
-- **Atajos de teclado a tu gusto:** Pausa, F5, F6, F7, F8, F12 y M pueden ir en otra tecla.
+- **Atajos de teclado a tu gusto:** Pausa, F5, F6, F7, F12 y M pueden ir en otra tecla.
 - **Sin vídeos de inicio:** el juego arranca directamente en el menú, sin el tráiler ni la introducción, se abra como se abra (opcional).
 - **Menú principal a la resolución elegida.** Incluye Opciones, Cargar partida, la configuración de la partida y la pantalla de carga: el menú, que es de 800 x 600, se amplía sin deformarse, centrado y con bandas negras, en lugar de cambiar la pantalla a 800 x 600. Si eliges 800 x 600, el menú queda como el original.
 
@@ -77,7 +77,7 @@ patrician3-resoluciones --instalar "<carpeta del juego>" --atajos m=K
 patrician3-resoluciones --restaurar "<carpeta del juego>"
 ```
 
-`--con-videos` deja los vídeos de inicio como en el original. `--atajos pausa=P,f12=N` cambia atajos: el atajo (Pausa, F5, F6, F7, F8, F12 o M) y su nueva tecla (Pausa, F1–F9, F11, F12 o una letra salvo la S).
+`--con-videos` deja los vídeos de inicio como en el original. `--atajos pausa=P,f12=N` cambia atajos: el atajo (Pausa, F5, F6, F7, F12 o M) y su nueva tecla (Pausa, F1–F7, F9, F11, F12 o una letra salvo la S).
 
 ### Compilarlo tú (opcional)
 

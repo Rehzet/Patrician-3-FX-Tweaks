@@ -60,7 +60,7 @@ fn parse_args() -> Args {
                 // e.g. --atajos pausa=P,f12=N: shortcut (by the game's own key) = new key
                 for part in v.split(',').filter(|s| !s.is_empty()) {
                     let (name, key) = part.split_once('=').unwrap_or((part, ""));
-                    let slot = patcher::SHORTCUTS.iter().position(|(n, _)| n.eq_ignore_ascii_case(name.trim()));
+                    let slot = patcher::SHORTCUTS.iter().position(|(n, _, _)| n.eq_ignore_ascii_case(name.trim()));
                     match (slot, patcher::key_from_name(key)) {
                         (Some(i), Some(k)) => a.extras.keys[i] = k,
                         _ => eprintln!("⚠ Atajo no válido, se ignora: {}", part),

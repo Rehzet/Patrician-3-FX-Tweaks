@@ -813,15 +813,16 @@ Hasta la versión 1.0.0 la herramienta era un proyecto de Godot: había que desc
   | Atajo | VK | Dónde | Qué abre |
   |---|---|---|---|
   | Pausa | 0x13 | `cmp esi,0x13` en 0x44B76D, 0x44B844 y 0x44B86D | comando 0xC9 con 4; las mismas líneas tratan + y − del teclado numérico |
-  | F5 | 0x74 | 0x45420B, 0x45421F, 0x4542C6 | `FUN_004516d0`, sin identificar |
-  | F6 | 0x75 | 0x44B02E, 0x44B042, 0x44B2EF | `[0x6F4040]`, `FUN_0049c620`, sin identificar |
-  | F7 | 0x76 | 0x44B06E, 0x44B082, 0x44B2A5 | botón `obj+0x18C0`, `[0x6F4050]`, `FUN_004a39e0`, sin identificar |
-  | F8 | 0x77 | 0x454247, 0x45425B, 0x45429D | carta de navegación: `[0x6F34C0]` vfunc 0xCC/0x34 con 1, vista de la ciudad con 0 |
-  | F12 | 0x7B | 0x428A43, 0x428A61, 0x44B0EA, 0x44B0FE, 0x44B292 | mapa a pantalla completa |
+  | F5 | 0x74 | 0x45420B, 0x45421F, 0x4542C6 | barra superior: alterna entre la información de la ciudad y la de los barcos (`FUN_004516d0`) |
+  | F6 | 0x75 | 0x44B02E, 0x44B042, 0x44B2EF | panel de información de la flota (`[0x6F4040]`, `FUN_0049c620`) |
+  | F7 | 0x76 | 0x44B06E, 0x44B082, 0x44B2A5 | correo (botón `obj+0x18C0`, `[0x6F4050]`, `FUN_004a39e0`) |
+  | F8 | 0x77 | 0x454247, 0x45425B, 0x45429D | carta de navegación: `[0x6F34C0]` vfunc 0xCC/0x34 con 1, vista de la ciudad con 0. **No se puede cambiar**: M hace lo mismo, mejor |
+  | F12 | 0x7B | 0x428A43, 0x428A61, 0x44B0EA, 0x44B0FE, 0x44B292 | mapa a pantalla completa; en la ventana, «Avance rápido» |
   | M (mod) | 0x4D | cueva: `mkey_open` / `mkey_close` | carta de navegación |
 
 - **El cambio** (`KEY_SITES` y `CAVE_KEY_SITES` en `src/patcher.rs`): en cada instrucción se escribe la dirección `0x6E26B0 + VK` de la tecla nueva, o el VK en las de Pausa. 0x428A43 y 0x44B0EA son saltos a la cueva de la tecla M, y esa lectura de F12 está en la cueva (desplazamientos 0x2DD, 0x2EE y 0x2FA). Las de M están en 0x277, 0x281, 0x2E8 y 0x2F4.
-- **Teclas permitidas:** Pausa, F1–F9, F11, F12 y las letras salvo la S. Quedan fuera las que ya hacen algo (números, Esc, Intro, Tab, flechas, + y −, Ctrl+S…) y F10, que Windows trata como tecla de sistema. La herramienta no instala dos atajos con la misma tecla.
+- **En la ventana** (`SHORTCUTS`): cada atajo sale con lo que hace y su tecla original, por ejemplo «Abrir correo (F7)»; Pausa, solo «Pausa». En `--atajos` se nombran por la tecla original.
+- **Teclas permitidas:** Pausa, F1–F7, F9, F11, F12 y las letras salvo la S. Quedan fuera las que ya hacen algo (números, Esc, Intro, Tab, flechas, + y −, F8, Ctrl+S…) y F10, que Windows trata como tecla de sistema. La herramienta no instala dos atajos con la misma tecla.
 - **Reinstalar y restaurar:** `installed_keys` lee las teclas de un programa ya parcheado, para reinstalar con las mismas. `recover_original` vuelve a poner los bytes originales de todos los sitios. La autoprueba reinstala con Pausa → P y F12 → N y lo comprueba.
 - **Sin probar en el juego.**
 
@@ -833,5 +834,5 @@ Hasta la versión 1.0.0 la herramienta era un proyecto de Godot: había que desc
   - `typing` (entrada de `FUN_00415cb0`, `81 ec 04 01 00` → `jmp`): si la tecla es un espacio, una letra o un número, borra su byte de la tabla y la apunta en 0x71D7F0.
   - `pretype` (0x44B395, `call 0x40B220` → `call pretype`): borra esa nota antes de pasar la tecla al elemento con el foco.
   - `gamekey` (0x44B39A, `cmp esi,0x1B; jne` → `jmp`): si el campo de texto se quedó la tecla, salta al final del manejador (0x44B89F, como hace Esc); si no, sigue igual.
-- La barra espaciadora cierra algunas ventanas, igual que Esc e Intro (0x426370, 0x434D50, 0x448B8F). Así no salta ningún atajo en una letra (M, F12 o F5–F8 movidos a una letra, Pausa en una letra) ni la selección de grupos con los números, y un espacio escrito no cierra la ventana. Las teclas F, Pausa, Esc e Intro siguen funcionando igual mientras se escribe.
+- La barra espaciadora cierra algunas ventanas, igual que Esc e Intro (0x426370, 0x434D50, 0x448B8F). Así no salta ningún atajo en una letra (M, o F5–F7 o F12 movidos a una letra, Pausa en una letra) ni la selección de grupos con los números, y un espacio escrito no cierra la ventana. Las teclas F, Pausa, Esc e Intro siguen funcionando igual mientras se escribe.
 - **Sin probar en el juego**: probado con la autoprueba y la prueba de instalar y restaurar.

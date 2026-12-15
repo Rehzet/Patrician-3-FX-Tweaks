@@ -146,16 +146,23 @@ pub const SKIP_INTRO_PATCHES: [Small; 1] = [
 
 pub const KEY_BASE: u32 = 0x6e26b0;
 
-/// Rebindable shortcuts, by the game's own key: name shown to the person and its VK.
-pub const SHORTCUTS: [(&str, u8); 7] =
-    [("Pausa", 0x13), ("F5", 0x74), ("F6", 0x75), ("F7", 0x76), ("F8", 0x77), ("F12", 0x7b), ("M", 0x4d)];
+/// Rebindable shortcuts, by the game's own key: its name (also for --atajos), its VK and
+/// what the window shows. F8 (the sea chart, which M does better) is left as it is.
+pub const SHORTCUTS: [(&str, u8, &str); 6] = [
+    ("Pausa", 0x13, "Pausa"),
+    ("F5", 0x74, "Ciudad o barcos en la barra superior (F5)"),
+    ("F6", 0x75, "Abrir información de la flota (F6)"),
+    ("F7", 0x76, "Abrir correo (F7)"),
+    ("F12", 0x7b, "Avance rápido (F12)"),
+    ("M", 0x4d, "Abrir/cerrar mapa (M)"),
+];
 pub const PAUSE: usize = 0;
-pub const F12: usize = 5;
-pub const M: usize = 6;
+pub const F12: usize = 4;
+pub const M: usize = 5;
 
 /// The key chosen for each entry of SHORTCUTS.
-pub type Keys = [u8; 7];
-pub const DEFAULT_KEYS: Keys = [0x13, 0x74, 0x75, 0x76, 0x77, 0x7b, 0x4d];
+pub type Keys = [u8; 6];
+pub const DEFAULT_KEYS: Keys = [0x13, 0x74, 0x75, 0x76, 0x7b, 0x4d];
 
 /// Where a shortcut's key is in the program.
 pub struct KeySite {
@@ -172,7 +179,7 @@ const fn ks(shortcut: usize, va: u32, orig: &'static str, at: u32, imm: bool) ->
     KeySite { shortcut, va, orig, at, imm }
 }
 
-pub const KEY_SITES: [KeySite; 18] = [
+pub const KEY_SITES: [KeySite; 15] = [
     ks(PAUSE, 0x44b76d, "83fe13", 2, true),
     ks(PAUSE, 0x44b844, "83fe13", 2, true),
     ks(PAUSE, 0x44b86d, "83fe13", 2, true),
@@ -185,9 +192,6 @@ pub const KEY_SITES: [KeySite; 18] = [
     ks(3, 0x44b06e, "a026276e00", 1, false),
     ks(3, 0x44b082, "881526276e00", 2, false),
     ks(3, 0x44b2a5, "c60526276e0000", 2, false),
-    ks(4, 0x454247, "a027276e00", 1, false),
-    ks(4, 0x45425b, "881527276e00", 2, false),
-    ks(4, 0x45429d, "c60527276e0000", 2, false),
     ks(F12, 0x428a61, "880d2b276e00", 2, false),
     ks(F12, 0x44b0fe, "88152b276e00", 2, false),
     ks(F12, 0x44b292, "c6052b276e0000", 2, false),
@@ -197,12 +201,12 @@ pub const KEY_SITES: [KeySite; 18] = [
 pub const CAVE_KEY_SITES: [(usize, u32); 7] =
     [(M, 0x277), (M, 0x281), (M, 0x2e8), (M, 0x2f4), (F12, 0x2dd), (F12, 0x2ee), (F12, 0x2fa)];
 
-/// Keys a shortcut can use: Pause, F1-F9, F11, F12 and the letters but S. The others
-/// already do something (digits, Esc, Enter, Tab, arrows, Ctrl+S…) or, like F10, don't
-/// reach the game as a normal key.
+/// Keys a shortcut can use: Pause, F1-F7, F9, F11, F12 and the letters but S. The others
+/// already do something (digits, Esc, Enter, Tab, arrows, F8, Ctrl+S…) or, like F10,
+/// don't reach the game as a normal key.
 pub fn key_choices() -> Vec<u8> {
     let mut v = vec![0x13];
-    v.extend((0x70..=0x78).chain([0x7a, 0x7b]));
+    v.extend((0x70..=0x76).chain([0x78, 0x7a, 0x7b]));
     v.extend((b'A'..=b'Z').filter(|&c| c != b'S'));
     v
 }
@@ -616,7 +620,7 @@ pub fn patch_exe(src: &[u8], entries: &[Res], extras: Extras) -> Result<Patched,
         changes.push("vídeos de inicio: se dejan como en el original (elegido así)".into());
     }
     put_keys(&mut d, &extras.keys);
-    for (i, (name, vk)) in SHORTCUTS.iter().enumerate() {
+    for (i, (name, vk, _)) in SHORTCUTS.iter().enumerate() {
         if extras.keys[i] != *vk {
             changes.push(format!("atajo {}: ahora con {}", name, key_name(extras.keys[i])));
         }
@@ -1642,7 +1646,7 @@ pub fn install(game_dir: &Path, entries: &[Res], extras: Extras) -> Outcome {
     let keys: Vec<String> = SHORTCUTS
         .iter()
         .enumerate()
-        .map(|(i, (name, _))| format!("{} → {}", name, key_name(extras.keys[i])))
+        .map(|(i, (name, _, _))| format!("{} → {}", name, key_name(extras.keys[i])))
         .collect();
     log.push(format!("✓ Atajos: {}.", keys.join(", ")));
     Outcome { ok: true, log }
@@ -1703,7 +1707,7 @@ mod tests {
         }
         let entries = [Res { w: 800, h: 600 }, Res { w: 1920, h: 1080 }, Res { w: 2560, h: 1440 }];
         // Pause → P, F5 → F9, F12 → N, M → K; the rest as in the game
-        let moved: Keys = [b'P', 0x78, 0x75, 0x76, 0x77, b'N', b'K'];
+        let moved: Keys = [b'P', 0x78, 0x75, 0x76, b'N', b'K'];
         for (skip_intro, keys) in [(true, DEFAULT_KEYS), (false, DEFAULT_KEYS), (true, moved), (false, moved)] {
             let extras = Extras { skip_intro, keys };
             let p = patch_exe(&src, &entries, extras).expect("patch");
@@ -1727,6 +1731,8 @@ mod tests {
         assert!(!validate_keys(&k).is_empty());
         k[1] = b'S';
         assert!(!validate_keys(&k).is_empty());
+        k[1] = 0x77; // F8 still opens the sea chart
+        assert!(!validate_keys(&k).is_empty());
         k[1] = b'N';
         assert!(validate_keys(&k).is_empty());
         k[M] = b'N';
@@ -1734,5 +1740,6 @@ mod tests {
         assert_eq!(key_from_name("pausa"), Some(0x13));
         assert_eq!(key_from_name("f11"), Some(0x7a));
         assert_eq!(key_from_name("F10"), None);
+        assert_eq!(key_from_name("F8"), None);
     }
 }

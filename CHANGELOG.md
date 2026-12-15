@@ -6,6 +6,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 
 ## [Unreleased]
 
+### Fixed
+- **Atajos con una tecla ya ocupada**: elegir la tecla de otro atajo ya no bloquea «Instalar»; los dos atajos se intercambian las teclas.
+- **Elegir la carpeta del juego ya no deshace tus cambios**: si el juego ya tiene el mod, se cargan sus atajos y su opción de vídeos de inicio solo si no los habías cambiado.
+
 ## [2.6.0] - 2026-12-15
 
 ### Added

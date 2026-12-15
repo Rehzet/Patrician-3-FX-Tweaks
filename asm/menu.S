@@ -292,10 +292,13 @@ mouse:
         .set KEYS,    0x6e26b0
         .set TYPED,   0x71d7f0          /* key a text field took in this key event, or 0 */
 
-/* typing: replaces "sub esp,0x104" at the entry of FUN_00415cb0. A letter or a digit
-   is taken out of the key table, so no shortcut on it fires, and noted for gamekey. */
+/* typing: replaces "sub esp,0x104" at the entry of FUN_00415cb0. A space, a letter or a
+   digit is taken out of the key table, so no shortcut on it fires (Space closes some
+   windows, like Esc: 0x426370, 0x434d50, 0x448b8f), and noted for gamekey. */
 typing:
         mov eax, [esp+4]                /* virtual key */
+        cmp eax, 0x20
+        je 2f
         cmp eax, 0x30
         jb 1f
         cmp eax, 0x39

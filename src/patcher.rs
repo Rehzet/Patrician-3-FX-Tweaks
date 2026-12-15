@@ -328,7 +328,7 @@ pub fn installed_extras(d: &[u8]) -> Extras {
 /// bytes the mod adds to the end of .rsrc): setmode +0x0 (entry of FUN_004117a0),
 /// present +0x1ae (the offscreen -> back buffer copy at 0x40d6e1, and the two copies
 /// of the loading screen at 0x45b695 and 0x459701), mouse +0x328
-/// (OnMouseMove, 0x415a90), typing +0x3a2 / pretype +0x3d2 / gamekey +0x3e1 (no
+/// (OnMouseMove, 0x415a90), typing +0x3a2 / pretype +0x3d7 / gamekey +0x3e6 (no
 /// shortcuts while typing). Data: the key a text field took at 0x71d7f0, DDBLTFX at
 /// 0x71d800, our surface at 0x71d900, DDSURFACEDESC at 0x71d980.
 pub const MENU_VA: u32 = 0x71d000;
@@ -352,9 +352,9 @@ pub const MENU_HOOKS: [MenuHook; 8] = [
     MenuHook { va: 0x45b695, to: 0x1ae, op: 0xe8, orig: "e8a643fbff", what: "pantalla de carga: se amplía y centra igual que el menú (0x45b695)" },
     MenuHook { va: 0x459701, to: 0x1ae, op: 0xe8, orig: "e83a63fbff", what: "pantalla de espera: se amplía y centra igual que el menú (0x459701)" },
     // Typing in a text field doesn't fire shortcuts: typing / pretype / gamekey.
-    MenuHook { va: 0x415cb0, to: 0x3a2, op: 0xe9, orig: "81ec040100", what: "al escribir en un campo de texto, la letra o el número no cuenta como atajo (FUN_00415cb0)" },
-    MenuHook { va: 0x44b395, to: 0x3d2, op: 0xe8, orig: "e886fefbff", what: "pantalla de juego: se anota si un campo de texto se queda la tecla (0x44b395)" },
-    MenuHook { va: 0x44b39a, to: 0x3e1, op: 0xe9, orig: "83fe1b7526", what: "pantalla de juego: no trata como atajo la tecla escrita en un campo de texto (0x44b39a)" },
+    MenuHook { va: 0x415cb0, to: 0x3a2, op: 0xe9, orig: "81ec040100", what: "al escribir en un campo de texto, el espacio, la letra o el número no cuenta como atajo (FUN_00415cb0)" },
+    MenuHook { va: 0x44b395, to: 0x3d7, op: 0xe8, orig: "e886fefbff", what: "pantalla de juego: se anota si un campo de texto se queda la tecla (0x44b395)" },
+    MenuHook { va: 0x44b39a, to: 0x3e6, op: 0xe9, orig: "83fe1b7526", what: "pantalla de juego: no trata como atajo la tecla escrita en un campo de texto (0x44b39a)" },
 ];
 pub const RSRC_GROW: u32 = 0x1000;
 pub const FILE_SIZE_113: usize = 0x2d4000;

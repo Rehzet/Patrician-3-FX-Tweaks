@@ -10,3 +10,14 @@ originales
 # (no trailing slash: also ignored when they are symlinks)
 mod
 pruebas
+
+# local working files of tools run in this folder: never published
+agent-session.jsonl
+build-activity.log
+capture
+craft.json
+feed.json
+inbox
+investigation.cany
+pinned
+usage.json

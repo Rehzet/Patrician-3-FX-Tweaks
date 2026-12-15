@@ -238,6 +238,17 @@ pub fn validate_keys(keys: &Keys) -> String {
     String::new()
 }
 
+/// Gives shortcut i the key k; a shortcut that had k takes i's old key, so two never share one.
+pub fn set_key(keys: &mut Keys, i: usize, k: u8) {
+    let old = keys[i];
+    for other in keys.iter_mut() {
+        if *other == k {
+            *other = old;
+        }
+    }
+    keys[i] = k;
+}
+
 fn key_bytes(site: &KeySite, vk: u8) -> Vec<u8> {
     if site.imm {
         vec![vk]
@@ -1741,5 +1752,17 @@ mod tests {
         assert_eq!(key_from_name("f11"), Some(0x7a));
         assert_eq!(key_from_name("F10"), None);
         assert_eq!(key_from_name("F8"), None);
+    }
+
+    #[test]
+    fn taken_keys_swap() {
+        let mut k = DEFAULT_KEYS;
+        set_key(&mut k, 3, 0x75); // mail on F6: the fleet's info takes F7
+        assert_eq!((k[2], k[3]), (0x76, 0x75));
+        set_key(&mut k, M, b'Q');
+        assert_eq!(k[M], b'Q');
+        set_key(&mut k, M, b'Q');
+        assert_eq!(k[M], b'Q');
+        assert!(validate_keys(&k).is_empty());
     }
 }

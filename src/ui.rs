@@ -94,6 +94,10 @@ pub struct App {
     /// the sizes this screen accepts (None: couldn't be read)
     modes: Option<Vec<Res>>,
     extras: Extras,
+    /// the person changed the start videos / the shortcuts: choosing a folder with the
+    /// mod doesn't replace them with the game's
+    intro_touched: bool,
+    keys_touched: bool,
     game_dir: Option<PathBuf>,
     /// why the chosen (or searched) folder can't be used, shown in red under step 1
     folder_problem: Option<String>,
@@ -189,6 +193,8 @@ impl App {
             entries: a.entries.unwrap_or_else(|| display::default_entries(&modes)),
             modes,
             extras: a.extras,
+            intro_touched: false,
+            keys_touched: false,
             game_dir: None,
             folder_problem: None,
             items: Vec::new(),
@@ -302,8 +308,15 @@ impl App {
             Some(e) => self.log.push(plain(format!("✗ {} ({})", e, path.display()), pal().red)),
         }
         if patcher::is_installed(path) {
-            // start from the optional features already in the game
-            self.extras = patcher::installed_extras(&patcher::read(&path.join("Patrician3.exe")));
+            // start from the optional features already in the game, but for those the
+            // person already changed
+            let got = patcher::installed_extras(&patcher::read(&path.join("Patrician3.exe")));
+            if !self.intro_touched {
+                self.extras.skip_intro = got.skip_intro;
+            }
+            if !self.keys_touched {
+                self.extras.keys = got.keys;
+            }
             self.log.push(plain(
                 "Esta carpeta ya tiene el mod instalado. Puedes reinstalar con otra lista u otras funciones extra, o restaurar los originales.",
                 pal().log_text,
@@ -530,35 +543,43 @@ impl App {
         });
 
         Self::heading(ui, "Funciones extra");
-        ui.checkbox(
-            &mut self.extras.skip_intro,
-            RichText::new("Saltar los vídeos de inicio").color(pal().text),
-        );
+        if ui
+            .checkbox(&mut self.extras.skip_intro, RichText::new("Saltar los vídeos de inicio").color(pal().text))
+            .changed()
+        {
+            self.intro_touched = true;
+        }
         self.drawn_extras = true;
 
         Self::heading(ui, "Atajos de teclado");
         let choices = patcher::key_choices();
-        egui::Grid::new("atajos").num_columns(4).spacing([12.0, 6.0]).show(ui, |ui| {
+        egui::Grid::new("atajos").num_columns(5).spacing([12.0, 6.0]).show(ui, |ui| {
             for (i, (_, _, what)) in patcher::SHORTCUTS.iter().enumerate() {
                 ui.label(RichText::new(*what).color(pal().text));
-                let key = &mut self.extras.keys[i];
+                let mut key = self.extras.keys[i];
                 egui::ComboBox::from_id_salt(("atajo", i))
                     .width(90.0)
-                    .selected_text(patcher::key_name(*key))
+                    .selected_text(patcher::key_name(key))
                     .show_ui(ui, |ui| {
                         for &k in &choices {
-                            ui.selectable_value(key, k, patcher::key_name(k));
+                            ui.selectable_value(&mut key, k, patcher::key_name(k));
                         }
                     });
+                if key != self.extras.keys[i] {
+                    patcher::set_key(&mut self.extras.keys, i, key);
+                    self.keys_touched = true;
+                }
                 if i % 2 == 1 {
                     ui.end_row();
                 } else {
-                    ui.add_space(24.0);
+                    // an empty cell between the two columns (a grid can't take add_space)
+                    ui.allocate_space(Vec2::ZERO);
                 }
             }
         });
         if ui.button("Restablecer atajos").clicked() {
             self.extras.keys = patcher::DEFAULT_KEYS;
+            self.keys_touched = true;
         }
         self.drawn_keys = true;
 
@@ -792,6 +813,8 @@ impl App {
         self.show_log = false;
         self.entries = display::default_entries(&self.modes);
         self.extras = Extras::default();
+        self.intro_touched = false;
+        self.keys_touched = false;
         self.fill_list();
     }
 

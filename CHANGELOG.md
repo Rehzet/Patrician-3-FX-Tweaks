@@ -6,6 +6,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-15
+
 ### Changed
 - La ventana usa la tipografía libre **Alegreya**, de aire clásico y más acorde con el juego.
 - **La ventana sigue el aspecto del sistema**: modo claro u oscuro y color de acento de Windows, GNOME, KDE y otros escritorios. Las resoluciones que tu pantalla no admite salen apagadas en vez de en naranja.
@@ -135,7 +137,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 - Primera versión, a partir del método del repositorio Patrician3FX-Resoluciones: **dos resoluciones nuevas** (2560 x 1440 y 1920 x 1080) en lugar de 1024 x 768 y 1280 x 1024, con su texto en el propio menú de Opciones del juego.
 - Herramienta en Godot para elegir las resoluciones y generar los archivos del juego.
 
-[Unreleased]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.4.0...HEAD
+[Unreleased]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.5.0...HEAD
+[2.5.0]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.1.0...v2.2.0

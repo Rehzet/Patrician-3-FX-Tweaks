@@ -57,8 +57,8 @@ fn read_system() -> (Option<bool>, Option<Color32>) {
     let portal_scheme = portal("color-scheme").and_then(|s| parse_numbers(&s).last().copied());
     // 1 = prefers dark, 2 = prefers light, 0 = no preference
     let mut dark = match portal_scheme {
-        Some(n) if n == 1.0 => Some(true),
-        Some(n) if n == 2.0 => Some(false),
+        Some(1.0) => Some(true),
+        Some(2.0) => Some(false),
         _ => None,
     };
     let mut accent = portal("accent-color").and_then(|s| {

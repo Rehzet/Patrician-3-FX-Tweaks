@@ -307,16 +307,21 @@ impl App {
             None => self.log.push(plain(format!("✓ Carpeta del juego: {}", path.display()), pal().green)),
             Some(e) => self.log.push(plain(format!("✗ {} ({})", e, path.display()), pal().red)),
         }
-        if patcher::is_installed(path) {
-            // start from the optional features already in the game, but for those the
-            // person already changed
-            let got = patcher::installed_extras(&patcher::read(&path.join("Patrician3.exe")));
-            if !self.intro_touched {
-                self.extras.skip_intro = got.skip_intro;
-            }
-            if !self.keys_touched {
-                self.extras.keys = got.keys;
-            }
+        // start from the optional features already in the game (the defaults without the
+        // mod), but for those the person already changed
+        let installed = patcher::is_installed(path);
+        let got = if installed {
+            patcher::installed_extras(&patcher::read(&path.join("Patrician3.exe")))
+        } else {
+            Extras::default()
+        };
+        if !self.intro_touched {
+            self.extras.skip_intro = got.skip_intro;
+        }
+        if !self.keys_touched {
+            self.extras.keys = got.keys;
+        }
+        if installed {
             self.log.push(plain(
                 "Esta carpeta ya tiene el mod instalado. Puedes reinstalar con otra lista u otras funciones extra, o restaurar los originales.",
                 pal().log_text,
@@ -330,7 +335,13 @@ impl App {
 
     fn log_result(&mut self, r: &Outcome) {
         for line in &r.log {
-            let c = if line.starts_with('✗') { pal().red } else { pal().log_text };
+            let c = if line.starts_with('✗') {
+                pal().red
+            } else if line.starts_with(['!', '⚠']) {
+                pal().orange
+            } else {
+                pal().log_text
+            };
             self.log.push(plain(line.clone(), c));
         }
         // the summary under the buttons: the «Instalado» / «Restaurado» line, or the first ✗ one
@@ -945,6 +956,13 @@ impl eframe::App for App {
         self.checks(&ctx);
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(pal().bg).inner_margin(Margin::symmetric(16, 12)))
-            .show(ui, |ui| self.draw(ui));
+            .show(ui, |ui| {
+                if self.show_log {
+                    // the log fills the rest of the window and scrolls on its own
+                    self.draw(ui);
+                } else {
+                    ScrollArea::vertical().id_salt("ventana").show(ui, |ui| self.draw(ui));
+                }
+            });
     }
 }

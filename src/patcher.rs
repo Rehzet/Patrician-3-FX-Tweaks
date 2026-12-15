@@ -491,7 +491,7 @@ pub fn foff(va: u32) -> Option<usize> {
     if (0x401000..0x66b000).contains(&va) {
         return Some((va - 0x400000) as usize);
     }
-    if va >= RSRC_VA && va < RSRC_VA + 0x8000 {
+    if (RSRC_VA..RSRC_VA + 0x8000).contains(&va) {
         return Some((va - RSRC_VA + RSRC_RAW) as usize);
     }
     None

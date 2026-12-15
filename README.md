@@ -21,7 +21,7 @@ El historial de cambios está en [`CHANGELOG.md`](CHANGELOG.md).
 
 **Si en el juego eliges una resolución que no es compatible con tu monitor, es probable que se cierre de golpe.** Si esto sucede, basta con abrir el juego de nuevo y elegir una resolución compatible antes de cargar una partida.
 
-Para evitarlo, la herramienta mira qué resoluciones admite tu pantalla: las que no admite salen **en naranja** en la lista y vienen sin marcar. Si no consigue saberlo, lo dice encima de la lista.
+Para evitarlo, la herramienta mira qué resoluciones admite tu pantalla: las que no admite salen **apagadas** en la lista y vienen sin marcar. Si no consigue saberlo, lo dice encima de la lista.
 
 ---
 
@@ -110,3 +110,4 @@ Todos los detalles técnicos (funciones del juego, direcciones, bytes cambiados 
 - Juego: Patrician III © Ascaron / FX Interactive. Este proyecto no incluye ni distribuye archivos del juego.
 - Punto de partida: [Patrician3FX-Resoluciones](https://github.com/Rehzet/Patrician3FX-Resoluciones).
 - Más información sobre el juego (versión de GOG): [p3modding.github.io](https://p3modding.github.io).
+- Tipografía: [Alegreya](https://github.com/huertatipografica/Alegreya), de Juan Pablo del Peral (Huerta Tipográfica), con licencia SIL Open Font License 1.1 ([`assets/fuentes/OFL.txt`](assets/fuentes/OFL.txt)).

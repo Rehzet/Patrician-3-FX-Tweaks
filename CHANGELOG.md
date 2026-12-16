@@ -7,6 +7,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 ## [Unreleased]
 
 ### Fixed
+- **Reinstalar con menos resoluciones borra sus mapas**: los `images/Vollansichtskarte_ANCHOxALTO.bmp` de las resoluciones quitadas ya no se quedan en la carpeta del juego.
 - **La línea de órdenes avisa de lo que no entiende**: una resolución mal escrita en `--resoluciones` (por ejemplo `1920*1080`), una opción desconocida o una opción sin valor ya no se ignoran en silencio.
 - `--resoluciones` acepta también la X mayúscula (`1920X1080`).
 

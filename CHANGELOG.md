@@ -6,6 +6,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-16
+
 ### Changed
 - **Nuevo nombre, «Patrician III · Tweaks»**, en el título y el encabezado de la ventana.
 - **«Buscar automáticamente»** también mira en el prefijo de Wine `~/Games/patricianiii/prefix`.
@@ -170,7 +172,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 - Primera versión, a partir del método del repositorio Patrician3FX-Resoluciones: **dos resoluciones nuevas** (2560 x 1440 y 1920 x 1080) en lugar de 1024 x 768 y 1280 x 1024, con su texto en el propio menú de Opciones del juego.
 - Herramienta en Godot para elegir las resoluciones y generar los archivos del juego.
 
-[Unreleased]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.6.2...HEAD
+[Unreleased]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.7.0...HEAD
+[2.7.0]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.6.2...v2.7.0
 [2.6.2]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.6.1...v2.6.2
 [2.6.1]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.6.0...v2.6.1
 [2.6.0]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.5.0...v2.6.0

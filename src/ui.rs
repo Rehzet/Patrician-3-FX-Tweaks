@@ -99,6 +99,8 @@ pub struct App {
     intro_touched: bool,
     keys_touched: bool,
     game_dir: Option<PathBuf>,
+    /// the chosen folder has the mod (its manifest), read when the folder or the mod changes
+    mod_installed: bool,
     /// why the chosen (or searched) folder can't be used, shown in red under step 1
     folder_problem: Option<String>,
     /// the list the person picks from: (size, selected)
@@ -196,6 +198,7 @@ impl App {
             intro_touched: false,
             keys_touched: false,
             game_dir: None,
+            mod_installed: false,
             folder_problem: None,
             items: Vec::new(),
             custom_w: String::new(),
@@ -298,6 +301,7 @@ impl App {
             let msg = format!("No se ha encontrado Patrician3.exe en «{}». Elige la carpeta donde está instalado el juego.", path.display());
             self.log.push(plain(msg.clone(), pal().red));
             self.game_dir = None;
+            self.mod_installed = false;
             self.folder_problem = Some(msg);
             return;
         }
@@ -309,7 +313,8 @@ impl App {
         }
         // start from the optional features already in the game (the defaults without the
         // mod), but for those the person already changed
-        let installed = patcher::is_installed(path);
+        self.refresh_installed();
+        let installed = self.mod_installed;
         let got = if installed {
             patcher::installed_extras(&patcher::read(&path.join("Patrician3.exe")))
         } else {
@@ -329,8 +334,8 @@ impl App {
         }
     }
 
-    fn installed(&self) -> bool {
-        self.game_dir.as_deref().map(patcher::is_installed).unwrap_or(false)
+    fn refresh_installed(&mut self) {
+        self.mod_installed = self.game_dir.as_deref().map(patcher::is_installed).unwrap_or(false);
     }
 
     fn log_result(&mut self, r: &Outcome) {
@@ -375,6 +380,7 @@ impl App {
             ));
         }
         let r = patcher::install(&dir, &self.entries, self.extras);
+        self.refresh_installed();
         self.log_result(&r);
         if r.ok {
             let m_key = patcher::key_name(self.extras.keys[patcher::M]);
@@ -394,6 +400,7 @@ impl App {
         self.log.push(plain("", pal().log_text));
         self.log.push(plain("Restaurando los originales…", pal().log_bold));
         let r = patcher::restore(&dir);
+        self.refresh_installed();
         self.log_result(&r);
         r
     }
@@ -450,7 +457,7 @@ impl App {
             } else if let Some(d) = &self.game_dir {
                 ui.label(RichText::new("✔ Patrician III 1.13 (FX) listo").size(15.0).color(pal().green));
                 ui.add(egui::Label::new(RichText::new(d.display().to_string()).color(pal().text)).wrap());
-                let mod_state = if self.installed() {
+                let mod_state = if self.mod_installed {
                     "Con el mod instalado: puedes reinstalar con otros ajustes o restaurar los originales."
                 } else {
                     "Todavía sin el mod."
@@ -481,6 +488,7 @@ impl App {
                         let msg = "No he encontrado el juego en los sitios habituales. Elige la carpeta a mano con «Elegir carpeta del juego…».";
                         self.log.push(plain(msg, pal().red));
                         self.game_dir = None;
+                        self.mod_installed = false;
                         self.folder_problem = Some(msg.into());
                     }
                 }
@@ -610,7 +618,7 @@ impl App {
         } else {
             "Instalar en el juego".to_string()
         };
-        let can_restore = self.installed();
+        let can_restore = self.mod_installed;
         ui.horizontal(|ui| {
             let restore_w = 190.0;
             let iw = (ui.available_width() - restore_w - 8.0).max(120.0);
@@ -823,6 +831,7 @@ impl App {
         }
         // back to a clean window for the picture
         self.game_dir = None;
+        self.mod_installed = false;
         self.folder_problem = None;
         self.last_result = None;
         self.show_log = false;

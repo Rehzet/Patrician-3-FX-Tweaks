@@ -27,6 +27,8 @@ pub struct Args {
     pub restore: Option<PathBuf>,
     pub entries: Option<Vec<Res>>,
     pub extras: Extras,
+    /// Arguments that were not understood, already worded for the person.
+    pub warnings: Vec<String>,
 }
 
 /// A relative path means the caller's folder.
@@ -41,17 +43,24 @@ fn abs(p: &str) -> PathBuf {
 fn parse_args() -> Args {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut a = Args::default();
-    for i in 0..args.len() {
+    let mut it = args.iter();
+    while let Some(opt) = it.next() {
         // flags without a value
-        if args[i] == "--con-videos" {
+        if opt == "--con-videos" {
             a.extras.skip_intro = false;
             continue;
         }
-        if i + 1 >= args.len() {
-            break;
+        let known = ["--screenshot", "--self-test", "--instalar", "--make-mod", "--restaurar", "--atajos", "--resoluciones"];
+        if !known.contains(&opt.as_str()) {
+            let what = if opt.starts_with('-') { "Opción desconocida" } else { "Argumento desconocido" };
+            a.warnings.push(format!("{}, se ignora: {}", what, opt));
+            continue;
         }
-        let v = &args[i + 1];
-        match args[i].as_str() {
+        let Some(v) = it.next() else {
+            a.warnings.push(format!("Falta el valor de {}, se ignora", opt));
+            break;
+        };
+        match opt.as_str() {
             "--screenshot" => a.shot = Some(abs(v)),
             "--self-test" => a.test = Some(abs(v)),
             "--instalar" | "--make-mod" => a.install = Some(abs(v)),
@@ -63,24 +72,22 @@ fn parse_args() -> Args {
                     let slot = patcher::SHORTCUTS.iter().position(|(n, _, _)| n.eq_ignore_ascii_case(name.trim()));
                     match (slot, patcher::key_from_name(key)) {
                         (Some(i), Some(k)) => patcher::set_key(&mut a.extras.keys, i, k),
-                        _ => eprintln!("⚠ Atajo no válido, se ignora: {}", part),
+                        _ => a.warnings.push(format!("Atajo no válido, se ignora: {}", part)),
                     }
                 }
             }
-            "--resoluciones" => {
-                // e.g. --resoluciones 1280x720,1920x1080,2560x1440 (800 x 600 always comes first)
+            _ => {
+                // --resoluciones, e.g. 1280x720,1920x1080,2560x1440 (800 x 600 always comes first)
                 let mut chosen = Vec::new();
-                for part in v.split(',').filter(|s| !s.is_empty()) {
-                    let wh: Vec<&str> = part.trim().split('x').collect();
-                    if wh.len() == 2 {
-                        if let (Ok(w), Ok(h)) = (wh[0].trim().parse::<u32>(), wh[1].trim().parse::<u32>()) {
-                            chosen.push(Res { w, h });
-                        }
+                for part in v.split(',').filter(|s| !s.trim().is_empty()) {
+                    let res = part.trim().split_once('x').and_then(|(w, h)| Some(Res { w: w.trim().parse().ok()?, h: h.trim().parse().ok()? }));
+                    match res {
+                        Some(r) => chosen.push(r),
+                        None => a.warnings.push(format!("Resolución no válida (se escribe ANCHOxALTO), se ignora: {}", part.trim())),
                     }
                 }
                 a.entries = Some(patcher::normalize(&chosen));
             }
-            _ => {}
         }
     }
     a
@@ -99,7 +106,6 @@ fn attach_console() {
 fn attach_console() {}
 
 fn run_cli(a: &Args) -> i32 {
-    attach_console();
     let modes = display::supported_modes();
     let entries = a.entries.clone().unwrap_or_else(|| display::default_entries(&modes));
     let r = if let Some(dir) = &a.install {
@@ -126,7 +132,14 @@ fn run_cli(a: &Args) -> i32 {
 
 fn main() {
     let a = parse_args();
-    if a.install.is_some() || a.restore.is_some() {
+    let cli = a.install.is_some() || a.restore.is_some();
+    if cli || !a.warnings.is_empty() {
+        attach_console();
+    }
+    for w in &a.warnings {
+        eprintln!("⚠ {}", w);
+    }
+    if cli {
         std::process::exit(run_cli(&a));
     }
     let checks = a.shot.is_some() || a.test.is_some();

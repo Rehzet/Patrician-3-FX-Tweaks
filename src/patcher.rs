@@ -1647,6 +1647,30 @@ pub fn install(game_dir: &Path, entries: &[Res], extras: Extras) -> Outcome {
             return Outcome { ok: false, log };
         }
     }
+    // maps this tool added for resolutions no longer in the list: the game doesn't use them
+    let stale: Vec<String> = m
+        .iter()
+        .filter(|(rel, state)| {
+            state.as_str() == "nuevo"
+                && rel.starts_with("images/Vollansichtskarte_")
+                && rel.ends_with(".bmp")
+                && !outputs.iter().any(|(o, _)| o == *rel)
+        })
+        .map(|(rel, _)| rel.clone())
+        .collect();
+    if !stale.is_empty() {
+        let mut removed = 0;
+        for rel in &stale {
+            let path = join(game_dir, rel);
+            delete(&path);
+            if !path.exists() {
+                m.remove(rel);
+                removed += 1;
+            }
+        }
+        write_manifest(game_dir, &m);
+        log.push(format!("✓ Borrados {} mapas de resoluciones que ya no están en la lista.", removed));
+    }
     let v = verify_exe(&read(&game_dir.join("Patrician3.exe")), entries, extras);
     if !v.ok {
         log.push("✗ La comprobación final del programa falló. Usa «Restaurar originales».".into());

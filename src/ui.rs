@@ -768,7 +768,15 @@ impl App {
             self.extras.skip_intro = false;
             self.extras.keys[patcher::PAUSE] = b'P';
             self.extras.keys[patcher::F12] = b'N';
+            // and without 3440 x 1440: its map goes away
+            let all_entries = self.entries.clone();
+            self.entries.retain(|e| (e.w, e.h) != (3440, 1440));
             let r2 = self.install();
+            let m2 = patcher::read_manifest(&t);
+            let map_dropped = r2.ok
+                && !t.join("images").join("Vollansichtskarte_3440x1440.bmp").exists()
+                && !m2.contains_key("images/Vollansichtskarte_3440x1440.bmp")
+                && self.entries[1..].iter().all(|e| m2.get(&format!("images/{}", patcher::map_image_name(e.w, e.h))).map(|s| s.as_str()) == Some("nuevo"));
             let exe2 = patcher::read(&t.join("Patrician3.exe"));
             let v2 = patcher::verify_exe(&exe2, &self.entries, self.extras);
             let got2 = patcher::installed_extras(&exe2);
@@ -776,21 +784,23 @@ impl App {
             let keys_moved = r2.ok && v2.ok && got2.keys[patcher::PAUSE] == b'P' && got2.keys[patcher::F12] == b'N';
             self.extras.skip_intro = true;
             self.extras.keys = patcher::DEFAULT_KEYS;
+            self.entries = all_entries;
             let rr = self.restore();
             let back = patcher::sha256(&patcher::read(&t.join("Patrician3.exe")));
             let restored = rr.ok
                 && back == original_exe
                 && !t.join("images").join("Vollansichtskarte_3440x1440.bmp").exists()
                 && !patcher::is_installed(&t);
-            ok = installed && v.extras.skip_intro && without_intro && keys_moved && restored;
+            ok = installed && v.extras.skip_intro && without_intro && keys_moved && map_dropped && restored;
             detail = format!(
-                "instalado con copia de seguridad ({} archivos en la lista, exe original guardado: {}), {} entradas en el menú, sin vídeos de inicio {}; reinstalado con vídeos: {}, atajos Pausa → P y F12 → N: {}; restaurado: exe original {}, archivos añadidos borrados {}",
+                "instalado con copia de seguridad ({} archivos en la lista, exe original guardado: {}), {} entradas en el menú, sin vídeos de inicio {}; reinstalado con vídeos: {}, atajos Pausa → P y F12 → N: {}, sin 3440 x 1440 y su mapa borrado: {}; restaurado: exe original {}, archivos añadidos borrados {}",
                 m.len(),
                 backup_exe == original_exe,
                 v.count,
                 v.extras.skip_intro,
                 without_intro,
                 keys_moved,
+                map_dropped,
                 back == original_exe,
                 restored
             );

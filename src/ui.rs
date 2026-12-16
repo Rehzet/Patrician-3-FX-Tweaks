@@ -136,7 +136,7 @@ fn game_candidates() -> Vec<PathBuf> {
         ["C:/Program Files (x86)", "C:/Program Files", "C:/Juegos", "C:/Games"].iter().map(PathBuf::from).collect();
     if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
         let home = PathBuf::from(home);
-        for prefix in [home.join("Games/patrician3/prefix"), home.join(".wine"), home.join("Games/patrician")] {
+        for prefix in [home.join("Games/patrician3/prefix"), home.join(".wine"), home.join("Games/patrician"), home.join("Games/patricianiii/prefix")] {
             roots.push(prefix.join("drive_c/Program Files (x86)"));
             roots.push(prefix.join("drive_c/Program Files"));
             roots.push(prefix.join("drive_c/Juegos"));
@@ -295,7 +295,7 @@ impl App {
 
     fn choose_game_dir(&mut self, path: &Path) {
         if !path.join("Patrician3.exe").is_file() {
-            let msg = format!("En «{}» no está Patrician3.exe. Elige la carpeta donde está instalado el juego.", path.display());
+            let msg = format!("No se ha encontrado Patrician3.exe en «{}». Elige la carpeta donde está instalado el juego.", path.display());
             self.log.push(plain(msg.clone(), pal().red));
             self.game_dir = None;
             self.folder_problem = Some(msg);
@@ -414,14 +414,8 @@ impl App {
 
     fn draw(&mut self, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing = Vec2::new(8.0, 10.0);
-        ui.label(RichText::new("Patrician III · Menú de resoluciones ampliado").size(30.0).family(extra_bold()).color(pal().heading));
-        Self::label(
-            ui,
-            &format!(
-                "Hasta {} resoluciones en el propio menú de Opciones del juego. Solo para Patrician III 1.13, versión de FX en español.",
-                patcher::MAX_ENTRIES
-            ),
-        );
+        ui.label(RichText::new("Patrician III · Tweaks").size(30.0).family(extra_bold()).color(pal().heading));
+        Self::label(ui, "Solo para Patrician III 1.13, versión de FX en español.");
         let warning = format!("⚠ {}", WARNING);
         Self::panel(pal().warn_bg).show(ui, |ui| {
             ui.set_width(ui.available_width());

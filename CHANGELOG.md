@@ -8,6 +8,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 
 ### Fixed
 - **La línea de órdenes avisa de lo que no entiende**: una resolución mal escrita en `--resoluciones` (por ejemplo `1920*1080`), una opción desconocida o una opción sin valor ya no se ignoran en silencio.
+- `--resoluciones` acepta también la X mayúscula (`1920X1080`).
 
 ## [2.7.0] - 2026-12-16
 

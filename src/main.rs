@@ -80,7 +80,7 @@ fn parse_args() -> Args {
                 // --resoluciones, e.g. 1280x720,1920x1080,2560x1440 (800 x 600 always comes first)
                 let mut chosen = Vec::new();
                 for part in v.split(',').filter(|s| !s.trim().is_empty()) {
-                    let res = part.trim().split_once('x').and_then(|(w, h)| Some(Res { w: w.trim().parse().ok()?, h: h.trim().parse().ok()? }));
+                    let res = part.trim().split_once(['x', 'X']).and_then(|(w, h)| Some(Res { w: w.trim().parse().ok()?, h: h.trim().parse().ok()? }));
                     match res {
                         Some(r) => chosen.push(r),
                         None => a.warnings.push(format!("Resolución no válida (se escribe ANCHOxALTO), se ignora: {}", part.trim())),

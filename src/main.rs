@@ -106,7 +106,7 @@ fn attach_console() {
 fn attach_console() {}
 
 fn run_cli(a: &Args) -> i32 {
-    let modes = display::supported_modes();
+    let modes = display::supported_modes(a.install.as_deref());
     let entries = a.entries.clone().unwrap_or_else(|| display::default_entries(&modes));
     let r = if let Some(dir) = &a.install {
         let refused = display::refused(&modes, &entries);

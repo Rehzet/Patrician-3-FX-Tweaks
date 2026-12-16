@@ -4,10 +4,18 @@
 //! this list to leave those sizes unticked and mark them.
 
 use crate::patcher::{self, Res};
+use std::path::Path;
 
-/// The sizes the screen accepts, sorted, or None if they can't be read here.
-pub fn supported_modes() -> Option<Vec<Res>> {
+/// The sizes the screen accepts, sorted, or None if they can't be read here. The game
+/// folder (when known) tells which Wine prefix runs it, and so which Wine driver.
+pub fn supported_modes(game_dir: Option<&Path>) -> Option<Vec<Res>> {
     let mut modes = read_modes();
+    #[cfg(not(windows))]
+    if wine_uses_wayland(game_dir) {
+        modes = wine_virtual_modes(modes.iter().copied().max_by_key(|m| m.w as u64 * m.h as u64));
+    }
+    #[cfg(windows)]
+    let _ = game_dir;
     modes.retain(|m| m.w > 0 && m.h > 0);
     modes.sort();
     modes.dedup();
@@ -77,6 +85,79 @@ fn read_modes() -> Vec<Res> {
         return from_xrandr;
     }
     read_drm()
+}
+
+/// Sizes Wine's win32u makes up when the driver reports a single mode, which is what
+/// winewayland.drv gets from nearly every compositor (wl_output sends the current mode
+/// only): `default_sizes` in dlls/win32u/sysparams.c.
+const WINE_VIRTUAL_SIZES: [(u32, u32); 24] = [
+    (640, 480), (800, 600), (1024, 768), (1152, 864), (1280, 960), (1600, 1200),
+    (960, 540), (1280, 720), (1600, 900), (1920, 1080), (2560, 1440), (2880, 1620), (3200, 1800),
+    (1440, 900), (1680, 1050), (1920, 1200), (2560, 1600),
+    (1440, 960), (1920, 1280),
+    (2560, 1080),
+    (1920, 800), (3840, 1600),
+    (1280, 1024),
+    (1280, 768),
+];
+
+/// What Wine lists with winewayland.drv: its virtual sizes that fit the screen (long
+/// side against long side, turned for a portrait screen), plus the screen's own size.
+#[cfg_attr(windows, allow(dead_code))]
+pub fn wine_virtual_modes(native: Option<Res>) -> Vec<Res> {
+    let Some(n) = native else { return vec![] };
+    let (long, short) = (n.w.max(n.h), n.w.min(n.h));
+    let mut out: Vec<Res> = WINE_VIRTUAL_SIZES
+        .iter()
+        .filter(|&&(w, h)| w <= long && h <= short)
+        .map(|&(w, h)| if n.h > n.w { patcher::r(h, w) } else { patcher::r(w, h) })
+        .collect();
+    out.push(n);
+    out
+}
+
+/// Whether Wine will draw with its Wayland driver: the first driver of the prefix's
+/// list (HKCU\Software\Wine\Drivers, "Graphics"; Wine's default is "mac,x11,wayland")
+/// that can start here.
+#[cfg(not(windows))]
+fn wine_uses_wayland(game_dir: Option<&Path>) -> bool {
+    // the prefix is the folder holding drive_c
+    let user_reg = game_dir
+        .and_then(|d| d.ancestors().find(|a| a.file_name().is_some_and(|n| n == "drive_c")))
+        .and_then(Path::parent)
+        .map(|p| String::from_utf8_lossy(&patcher::read(&p.join("user.reg"))).into_owned())
+        .unwrap_or_default();
+    let set = |k: &str| std::env::var_os(k).is_some_and(|v| !v.is_empty());
+    wine_driver(&user_reg, set("DISPLAY"), set("WAYLAND_DISPLAY")) == Some("wayland")
+}
+
+/// The Wine graphics driver that will start: the first of the list that has its display.
+#[cfg_attr(windows, allow(dead_code))]
+pub fn wine_driver(user_reg: &str, x11: bool, wayland: bool) -> Option<&'static str> {
+    let list = registry_value(user_reg, "Software\\\\Wine\\\\Drivers", "Graphics").unwrap_or_else(|| "mac,x11,wayland".into());
+    list.split(',').map(|d| d.trim().to_ascii_lowercase()).find_map(|d| match d.as_str() {
+        "x11" if x11 => Some("x11"),
+        "wayland" if wayland => Some("wayland"),
+        _ => None,
+    })
+}
+
+/// A string value in a Wine .reg file: `[key]` (backslashes doubled, as written there),
+/// then `"name"="value"`.
+#[cfg_attr(windows, allow(dead_code))]
+fn registry_value(reg: &str, key: &str, name: &str) -> Option<String> {
+    let header = format!("[{}]", key).to_ascii_lowercase();
+    let wanted = format!("\"{}\"=", name).to_ascii_lowercase();
+    let mut inside = false;
+    for line in reg.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            inside = line.to_ascii_lowercase().starts_with(&header);
+        } else if inside && line.to_ascii_lowercase().starts_with(&wanted) {
+            return Some(line[wanted.len()..].trim_matches('"').to_string());
+        }
+    }
+    None
 }
 
 /// Modes of the primary output in `xrandr --query`, or of every connected output if
@@ -154,6 +235,26 @@ DP-1 disconnected (normal left inverted right x axis y axis)
         assert_eq!(parse_xrandr(text), vec![patcher::r(1920, 1080), patcher::r(1368, 768)]);
         let no_primary = text.replace(" primary", "");
         assert_eq!(parse_xrandr(&no_primary).len(), 3);
+    }
+
+    #[test]
+    fn wine_wayland_list() {
+        let m = wine_virtual_modes(Some(patcher::r(1920, 1080)));
+        assert!(m.contains(&patcher::r(1280, 720)) && m.contains(&patcher::r(1920, 800)) && m.contains(&patcher::r(1280, 1024)));
+        assert!(!m.contains(&patcher::r(1920, 1200)) && !m.contains(&patcher::r(1366, 768)) && !m.contains(&patcher::r(2560, 1080)));
+        let portrait = wine_virtual_modes(Some(patcher::r(1080, 1920)));
+        assert!(portrait.contains(&patcher::r(720, 1280)) && portrait.contains(&patcher::r(1080, 1920)));
+        assert!(wine_virtual_modes(None).is_empty());
+    }
+
+    #[test]
+    fn wine_driver_choice() {
+        let reg = "WINE REGISTRY Version 2\n\n[Software\\\\Wine\\\\Drivers] 1734000000\n#time=1\n\"Graphics\"=\"wayland,x11\"\n\n[Software\\\\Wine\\\\X11 Driver]\n";
+        assert_eq!(wine_driver("", true, true), Some("x11"));
+        assert_eq!(wine_driver("", false, true), Some("wayland"));
+        assert_eq!(wine_driver(reg, true, true), Some("wayland"));
+        assert_eq!(wine_driver(reg, true, false), Some("x11"));
+        assert_eq!(wine_driver("", false, false), None);
     }
 
     #[test]

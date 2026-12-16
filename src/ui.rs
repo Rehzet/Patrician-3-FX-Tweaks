@@ -190,7 +190,7 @@ impl App {
         cc.egui_ctx.set_theme(theme);
         cc.egui_ctx.set_visuals_of(theme, visuals);
         set_fonts(&cc.egui_ctx);
-        let modes = display::supported_modes();
+        let modes = display::supported_modes(None);
         let mut app = App {
             entries: a.entries.unwrap_or_else(|| display::default_entries(&modes)),
             modes,
@@ -306,6 +306,19 @@ impl App {
             return;
         }
         self.game_dir = Some(path.to_path_buf());
+        // its Wine prefix may use another driver, with other full-screen sizes: those
+        // the screen doesn't accept there come unticked, as at start
+        let modes = display::supported_modes(Some(path));
+        if modes != self.modes {
+            self.modes = modes;
+            let refused: Vec<Res> = self.entries.iter().copied().filter(|&v| v != r(800, 600) && !display::accepts(&self.modes, v)).collect();
+            for (v, s) in &mut self.items {
+                if refused.contains(v) {
+                    *s = false;
+                }
+            }
+            self.list_changed();
+        }
         self.folder_problem = patcher::check_game(path).err();
         match &self.folder_problem {
             None => self.log.push(plain(format!("✓ Carpeta del juego: {}", path.display()), pal().green)),

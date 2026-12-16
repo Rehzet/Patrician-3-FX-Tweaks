@@ -131,7 +131,7 @@ fn main() {
     }
     let checks = a.shot.is_some() || a.test.is_some();
     let mut vp = eframe::egui::ViewportBuilder::default()
-        .with_title("Patrician III - Nuevas resoluciones")
+        .with_title("Patrician III · Tweaks")
         .with_inner_size([760.0, 720.0])
         .with_min_inner_size([600.0, 560.0]);
     if checks {

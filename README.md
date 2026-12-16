@@ -1,6 +1,6 @@
 > **Nota sobre el repositorio:** el repositorio público **no incluye ningún archivo del juego** (las carpetas locales `originales/`, `mod/` y `pruebas/` están excluidas). La herramienta lee los archivos que necesita de **tu propia instalación** del juego.
 
-# Patrician III · Menú de resoluciones ampliado
+# Patrician III · Tweaks
 
 Mod para **Patrician III: Imperio de los Mares, versión 1.13 de FX Interactive (español)**. Cambia el **propio menú de Opciones del juego**: en lugar de 3 resoluciones fijas (800 x 600, 1024 x 768, 1280 x 1024), los botones − y + recorren una lista de hasta **16 resoluciones** que tú eliges, incluidas panorámicas y ultrapanorámicas.
 

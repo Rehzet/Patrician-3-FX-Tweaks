@@ -7,7 +7,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 ## [Unreleased]
 
 ### Changed
-- **Encabezado de la ventana**: ahora es «Patrician III · Tweaks».
+- **Nuevo nombre, «Patrician III · Tweaks»**, en el título y el encabezado de la ventana.
 - **«Buscar automáticamente»** también mira en el prefijo de Wine `~/Games/patricianiii/prefix`.
 - Mensaje más claro cuando la carpeta elegida no tiene Patrician3.exe.
 

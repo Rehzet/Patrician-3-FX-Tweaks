@@ -6,6 +6,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-22
+
 ### Added
 - **Ventana sin bordes**: nuevo apartado «Pantalla» para elegir entre pantalla completa (como hasta ahora) o ventana sin bordes. En la ventana sin bordes el juego no cambia el modo de la pantalla: va en una ventana sin título ni borde, centrada, y el menú, la pantalla de carga y la partida usan la resolución elegida, como en pantalla completa. Puede ser tan grande como la pantalla, pero no más: con una ventana mayor el juego se queda parado en la pantalla de carga, así que esas resoluciones salen apagadas y la ventana explica por qué. Desde la línea de órdenes: `--sin-bordes`.
 
@@ -183,7 +185,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 - Primera versión, a partir del método del repositorio Patrician3FX-Resoluciones: **dos resoluciones nuevas** (2560 x 1440 y 1920 x 1080) en lugar de 1024 x 768 y 1280 x 1024, con su texto en el propio menú de Opciones del juego.
 - Herramienta en Godot para elegir las resoluciones y generar los archivos del juego.
 
-[Unreleased]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.7.1...HEAD
+[Unreleased]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.8.0...HEAD
+[2.8.0]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.7.1...v2.8.0
 [2.7.1]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.7.0...v2.7.1
 [2.7.0]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.6.2...v2.7.0
 [2.6.2]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.6.1...v2.6.2

@@ -233,6 +233,9 @@ Secciones del PE original:
 | 0x71CC00 | 0x2D3C00 | 16 × 8 B | Tabla `{ancho:u32, alto:u32}` |
 | 0x71CC80 | 0x2D3C80 | 16 × 4 B | Punteros a los textos |
 | 0x71CCC0 | 0x2D3CC0 | 16 × 12 B | Textos `"1920 x 1080\0"` (máx. 11 caracteres; si no caben, `"3840x2160"`) |
+| 0x71CD80 | 0x2D3D80 | 11 × 4 B | Punteros a los textos de los fotogramas por segundo (apartado 33) |
+| 0x71CDB0 | 0x2D3DB0 | 11 × 12 B | Textos de los fotogramas por segundo (`"50"` … `"Sin límite"`, `"30"`) |
+| 0x71CE40 | 0x2D3E40 | 11 × 1 B | Fotograma más corto en ms para cada índice |
 
 Puntos de entrada del código:
 
@@ -872,17 +875,146 @@ Issue #34.
 
 ## 33. Fotogramas por segundo en las Opciones del juego
 
-- **Cómo limita el juego.** `FUN_00411c60` se llama una vez por fotograma (desde `FUN_0040d110`, en el bucle de 0x40B760):
-  - suma 1 al contador de fotogramas (`0x6E27DC`, que no se usa para nada más);
-  - mira el tiempo (`timeGetTime` menos el tiempo en pausa, `0x6E27EC`) y, si han pasado menos de 20 ms desde el fotograma anterior (`cmp ecx,0x14` en 0x411C89), duerme lo que falta (`Sleep(anterior − ahora + 0x14)`, con el 20 otra vez en 0x411C90); si no, duerme 1 ms (0x411CA6);
-  - guarda lo que ha durado el fotograma (`0x6E27E4`) y lo suma al reloj del juego (`0x6E27E8`).
-  Así el juego nunca pasa de 50 fotogramas por segundo. El movimiento (desplazamiento del mapa, 0x425520…) va por la duración del fotograma, no por el número de fotogramas.
-- **Dónde se elige:** en las Opciones del juego, en la fila de «Profundidad de color», justo debajo de la resolución. Una fila nueva habría exigido botones y campos que el objeto de Opciones no tiene.
-  - Título: el texto de 0x6A00E8 («Profundidad de color», 24 bytes de hueco) pasa a «Fotogramas por segundo».
-  - Valores: 0x485AB6 leía `[índice*4 + 0x6A0230]` («16 bits», «32 bits»); ahora lee la tabla de punteros de `0x71CD80` a los textos de `0x71CDB0` (12 bytes cada uno). Se guardan en este orden: 50, 60, 75, 90, 100, 120, 144, 165, 240, «Sin límite» y 30. El 0 sigue siendo 50, el valor por defecto de `FARBTIEFE` y el del juego; el 30 va el último para no usar números negativos (no está claro que `GetPrivateProfileIntA` los lea bien). En pantalla aparecen de menor a mayor: 30, 50 … sin límite.
-  - Índice: el mismo de siempre, `[opciones + 0x164]` (`[0x6F34D8]` es la pantalla de Opciones), guardado como `FARBTIEFE` en `P2.CFG`. Un `FARBTIEFE=1` de antes (32 bits) pasa a ser 60 FPS.
-  - `setdepth` (`asm/cave.S`) admite ahora 0..10. Los botones + y − (`FUN_00429920` / `FUN_00429960`, que solo conocían 16 y 32 bits y preguntaban al registro) se desvían a `dnext` / `dprev` (`asm/menu.S`), que siguen el orden de pantalla: de 50 hacia atrás va a 30, y de 30 hacia delante, a 50. `arrows` salta a `arrows2` (`asm/menu.S`), que apaga − en 30 y + en «Sin límite»; el resto de `arrows` queda relleno con `nop` para que no se mueva nada en la cueva.
-- **La espera:** `fpswait` (`asm/menu.S`, en lugar de 0x411C85) lee el índice, toma de `0x71CE40` el fotograma más corto en ms (20, 16, 13, 11, 10, 8, 7, 6, 4, 0 y 33) y espera como el juego, pero con ese tiempo. Con 0 queda solo el descanso de 1 ms. Como son ms enteros, algunas tasas salen aproximadas: 60 da unos 62 y 165 unos 166.
-- **Siempre 32 bits de color** (`DEPTH_PATCHES`): donde el juego convertía el índice en 16 o 32 bits ahora pone siempre 32: al empezar o cargar partida (0x453D9E), al pulsar OK en Opciones (0x486A28), en 0x48AA43 y con la configuración guardada (0x44A7B3, 0x4599C1). Los menús siguen a 16 bits, como antes.
-- **Antes, en la herramienta:** la primera versión cambiaba los dos bytes de 0x411C8B y 0x411C92 desde la herramienta (también con un valor a mano). Con la elección en el juego ya no hace falta; esos bytes siguen en `UNPATCH_REGIONS` para poder reconstruir un programa así.
-- **Probado en el juego** con 5 tasas (lo vio funcionar la persona). Con las 11, sin probar todavía.
+**Qué ve la persona.** En Opciones, la fila «Profundidad de color» pasa a llamarse «Fotogramas por segundo». Con − y + se elige entre 30, 50, 60, 75, 90, 100, 120, 144, 165, 240 y «Sin límite». Por defecto es 50, como en el juego original. Se aplica al pulsar OK y se guarda en `P2.CFG` como el resto de opciones. El juego pasa a usar siempre 32 bits de color. En la herramienta no hay nada que elegir: la ventana solo explica dónde está la opción, y la instalación la incluye siempre.
+
+### 33.1. Cómo limita el juego
+
+`FUN_00411c60` se llama una vez por fotograma desde `FUN_0040d110`, en el bucle de 0x40B760. Código original:
+
+```
+411c60  mov ecx,[0x6e27dc] / inc ecx / mov [0x6e27dc],ecx   ; contador de fotogramas (no se usa para nada más)
+411c75  call edi                    ; timeGetTime
+411c77  mov esi,eax
+411c79  mov eax,[0x6e27ec]
+411c7e  sub esi,eax                 ; esi = ahora (sin el tiempo en pausa, 0x6E27EC)
+411c80  mov eax,[0x6e27e0]          ; eax = fotograma anterior
+411c85  mov ecx,esi                 ; 8b ce          <- aquí salta fpswait
+411c87  sub ecx,eax                 ; 2b c8
+411c89  cmp ecx,0x14                ; 83 f9 14       ¿han pasado 20 ms?
+411c8c  jae 0x411ca6                ; 73 18
+411c8e  sub eax,esi                 ; 2b c6
+411c90  add eax,0x14                ; 83 c0 14       lo que falta hasta 20 ms
+411c93  push eax
+411c94  call [Sleep]
+411c9a  call edi / sub eax,[0x6e27ec] / mov esi,eax / jmp 0x411cae
+411ca6  push 1 / call [Sleep]       ; ya han pasado: descansa 1 ms
+411cae  ...                         ; duración del fotograma -> 0x6E27E4; se suma al reloj 0x6E27E8
+```
+
+- El fotograma más corto es de 20 ms: el juego nunca pasa de 50 fotogramas por segundo.
+- El movimiento (desplazamiento del mapa en 0x425520… y el resto) usa la duración del fotograma (`0x6E27E4`), no el número de fotogramas. Con más fotogramas el juego no va más rápido, solo más suave.
+- El juego llama a `timeBeginPeriod(1)` en 0x48A01C, así que `Sleep` tiene precisión de 1 ms y las esperas cortas se cumplen.
+
+### 33.2. La fila de Opciones que se reutiliza
+
+Una fila nueva habría exigido botones y campos que el objeto de Opciones no tiene, así que se aprovecha la de «Profundidad de color», justo debajo de la resolución.
+
+- **Índice:** `[opciones + 0x164]`, donde `[0x6F34D8]` es la pantalla de Opciones (0x2C98 bytes, se crea en 0x455B97 con el constructor `FUN_00483670`). Se guarda como `FARBTIEFE` en `P2.CFG` (se lee en 0x483AE4 y se escribe en 0x484E55, apartado 16). Antes valía 0 (16 bits) o 1 (32 bits); ahora es el índice de la tabla de abajo.
+- **Botones:** el objeto de modos (`ecx` en `FUN_00429760`) guarda la resolución en `+4` y la profundidad en `+8`. Sus botones están en `+0xC` (resolución −), `+0x10` (resolución +), `+0x14` (fila −) y `+0x18` (fila +). Se encienden o apagan con la función virtual `+0x34`.
+- **+ y − originales:** `FUN_00429920` (+) y `FUN_00429960` (−) solo aceptaban 0 y 1, y antes de cambiar miraban en el registro si el modo de 16 o 32 bits estaba disponible. Por eso se sustituyen.
+
+### 33.3. Tabla de tasas
+
+Los índices se guardan en este orden. El 0 sigue siendo 50 (el valor por defecto de `FARBTIEFE` y el del juego). El 30 va el último para no guardar números negativos, porque no está claro que `GetPrivateProfileIntA` los lea bien. En pantalla, + y − recorren el orden de menor a mayor (`FPS_SHOWN`): 30, 50, 60 … 240, Sin límite.
+
+| Índice | Texto | ms (`0x71CE40 + i`) | Límite real (1000 / ms) |
+|---|---|---|---|
+| 0 | 50 | 20 | 50 |
+| 1 | 60 | 16 | 62,5 |
+| 2 | 75 | 13 | 76,9 |
+| 3 | 90 | 11 | 90,9 |
+| 4 | 100 | 10 | 100 |
+| 5 | 120 | 8 | 125 |
+| 6 | 144 | 7 | 142,9 |
+| 7 | 165 | 6 | 166,7 |
+| 8 | 240 | 4 | 250 |
+| 9 | Sin límite | 0 | sin límite (queda el descanso de 1 ms por fotograma) |
+| 10 | 30 | 33 | 30,3 |
+
+Como los ms son enteros, algunas tasas salen aproximadas. Para que la tasa nunca quede por debajo de la elegida se redondea hacia abajo (60 → 16 ms, no 17), salvo en 144, que se queda en 7 ms (142,9).
+
+Un `FARBTIEFE=1` de antes (32 bits) pasa a ser 60 FPS. Un valor fuera de 0..10 lo acota `setdepth` en Opciones, y `fpswait` lo trata como 50.
+
+### 33.4. Datos nuevos
+
+En la zona libre del final de `.rsrc` (apartado 8), entre los textos del menú de resoluciones (que acaban en 0x71CD80) y el código de `asm/menu.S` (0x71D000). La instalación comprueba que todo el hueco 0x71C840–0x71D000 está a cero antes de escribir.
+
+| VA | Archivo | Contenido | En `src/patcher.rs` |
+|---|---|---|---|
+| 0x71CD80 | 0x2D3D80 | 11 punteros `0x71CDB0 + i*12` | `FPSPTR_VA` |
+| 0x71CDB0 | 0x2D3DB0 | 11 textos de 12 bytes, rellenos con ceros, en Latin-1 («Sin l\xEDmite») | `FPSSTR_VA`, `fps_table()` |
+| 0x71CE40 | 0x2D3E40 | 11 bytes: ms por índice | `FPSMS_VA` |
+
+`FPS_CHOICES` tiene los pares (ms, texto) en el orden guardado; de ahí salen las tres tablas.
+
+### 33.5. Código nuevo (`asm/menu.S`)
+
+Desplazamientos desde 0x71D000:
+
+| Rutina | Desplazamiento | VA | Entra desde |
+|---|---|---|---|
+| `fpswait` | 0x643 | 0x71D643 | `jmp` en 0x411C85 |
+| `dnext` | 0x67F | 0x71D67F | `jmp` en 0x429920 (+) |
+| `dprev` | 0x69A | 0x71D69A | `jmp` en 0x429960 (−) |
+| `arrows2` | 0x6B7 | 0x71D6B7 | `jmp` desde `arrows` (`asm/cave.S`) |
+
+- **`fpswait`** sustituye a las instrucciones de 0x411C85 a 0x411C93 (`eax` = fotograma anterior, `esi` = ahora):
+  1. `edx = [0x6F34D8]`. Si es nulo (aún no existe la pantalla de Opciones) o el índice `[edx+0x164]` es mayor que 10, usa 20 ms.
+  2. Si no, `edx = byte [0x71CE40 + índice]`.
+  3. Si `ahora − anterior >= edx`, vuelve a 0x411CA6 (`Sleep(1)`). Si no, empuja `anterior − ahora + edx` y vuelve a 0x411C94 (`call [Sleep]`).
+  
+  Con 0 ms, la comparación siempre se cumple y queda solo el `Sleep(1)`. El resto de la función (duración del fotograma, reloj) no cambia.
+- **`dnext`** (+): de 30 (índice 10) pasa a 50 (índice 0); en «Sin límite» (9) se queda; en el resto, índice + 1. Después llama a `setdepth`.
+- **`dprev`** (−): de 50 (0) pasa a 30 (10); en 30 se queda; en el resto, índice − 1. Después llama a `setdepth`.
+- **`arrows2`**: hace lo mismo que el antiguo `arrows` (`FUN_00429760`) para la resolución, pero en la fila de FPS apaga − en 30 y + en «Sin límite».
+
+En `asm/cave.S`:
+
+- **`setdepth`** (0x71C8D7) acota el índice a 0..10 (antes, 0..1), lo guarda en `[ecx+8]` y llama a `arrows`.
+- **`arrows`** (0x71C8FB) queda en un `jmp 0x71D6B7` (`arrows2`) y el resto se rellena con `nop` hasta `resize` (`.org 0xd3`), para que no se mueva ninguna etiqueta de la cueva ni sus desplazamientos en `HOOKS`.
+
+### 33.6. Parches en el código del juego
+
+Los tres saltos (`MENU_HOOKS`, `jmp` de 5 bytes):
+
+| VA | Original | Qué hacía |
+|---|---|---|
+| 0x411C85 | `8b ce 2b c8 83` | `mov ecx,esi; sub ecx,eax; cmp…` (espera de 20 ms) |
+| 0x429920 | `8b 41 08 53 56` | inicio de `FUN_00429920` (+ de profundidad) |
+| 0x429960 | `8b 41 08 53 56` | inicio de `FUN_00429960` (− de profundidad) |
+
+El texto y los valores de la fila, y «siempre 32 bits» (`DEPTH_PATCHES`):
+
+| VA | Original | Nuevo | Efecto |
+|---|---|---|---|
+| 0x485AB6 | `8b 14 8d 30 02 6a 00` | `8b 14 8d 80 cd 71 00` | `mov edx,[ecx*4+0x6A0230]` («16 bits», «32 bits») pasa a leer `[ecx*4+0x71CD80]` |
+| 0x6A00E8 | «Profundidad de color» + 3 ceros | «Fotogramas por segundo» + 1 cero | título de la fila (23 bytes, el mismo hueco) |
+| 0x44A7B3 | `84 c9` (`test cl,cl`) | `eb 0d` | configuración guardada: salta a `mov [esp+0x54],0x20` |
+| 0x453D9E | `3b fb` (`cmp edi,ebx`) | `eb 11` | al empezar o cargar partida: salta a `mov [esp+0x20],0x20` |
+| 0x4599C1 | `10` | `20` | `mov [esp+0x44],0x10` pasa a 0x20; el índice ya no lo cambia |
+| 0x486A28 | `85 f6` (`test esi,esi`) | `eb 11` | OK en Opciones: salta a `mov [esp+0x50],0x20` |
+| 0x48AA43 | `3b f3` (`cmp esi,ebx`) | `eb 11` | salta a `mov [esp+0x2c],0x20` |
+
+En los cinco sitios el juego convertía el índice en 16 o 32 bits por píxel antes de cambiar el modo de pantalla; ahora siempre pone 32. Los menús siguen a 16 bits, como antes.
+
+`foff` (VA → posición en el archivo) admite ahora `.rdata` y `.data` (hasta `RSRC_VA`), porque el título está en `.data` (0x6A00E8 → 0x2A00E8). Ojo: `.data` solo está en el archivo hasta 0x6CD000; de 0x6CD000 a 0x716000 es memoria sin datos en el archivo, y `foff` daría para esas direcciones una posición equivocada (dentro de `.rsrc`). Ningún parche cae ahí.
+
+### 33.7. Instalación, comprobación y restauración
+
+- **`patch_exe`** comprueba que los 3 saltos y los 7 `DEPTH_PATCHES` tienen los bytes originales (si no, «No reconozco este Patrician3.exe…»). Después los escribe junto con las tres tablas. No depende de `Extras`: va siempre.
+- **`verify_exe`** exige los bytes nuevos de `DEPTH_PATCHES` y los textos. **`fps_in_options`** comprueba además los ms; lo usan las pruebas y la autoprueba («FPS en Opciones: true»).
+- **Restaurar con copia de seguridad** devuelve el exe original entero.
+- **Sin copia** (`recover_original`): `UNPATCH_REGIONS` incluye los 10 sitios de arriba, y además 0x411C8B y 0x411C92, de la primera versión de esta función (ver abajo), para poder reconstruir también un programa parcheado con ella. El resultado tiene que coincidir con `SHA_113_FX`.
+- **Pruebas:** `patch_and_recover_round_trip` (con el exe de `originales/`) y `frame_rate_table`. Esta última comprueba que los textos caben en 12 bytes, que 50 es el índice 0, que las tablas no se solapan con el código de 0x71D000, que el orden en pantalla es creciente y que el título nuevo ocupa lo mismo que el antiguo.
+
+### 33.8. Versiones anteriores (no publicadas)
+
+1. La herramienta cambiaba los dos bytes `0x14` de 0x411C8B (`cmp`) y 0x411C92 (`add`) por el fotograma más corto (`--fps`, y una fila en «Pantalla»). Con solo el primero no bastaba: el juego seguía durmiendo hasta los 20 ms y se quedaba en 50 (lo vio la persona con `GALLIUM_HUD=fps`).
+2. Se añadió un número a elegir (10–1000), limitado a 127 ms porque los dos `imm8` tienen signo.
+3. Se pasó la elección al juego, primero con 5 tasas y luego con las 11 de ahora. Se quitaron `--fps` y `Extras.frame_ms`.
+
+### 33.9. Probado
+
+- La persona lo probó en el juego con 5 tasas. Con las 11, sin probar todavía.
+- Autoprueba y pruebas unitarias: bien.
+- Sin probar en Windows.

@@ -12,6 +12,7 @@ Qué incluye:
 - **Tecla M** para abrir y cerrar la carta de navegación interactiva.
 - **Atajos de teclado a tu gusto:** Pausa, F5, F6, F7, F12 y M pueden ir en otra tecla.
 - **Sin vídeos de inicio:** el juego arranca directamente en el menú, sin el tráiler ni la introducción, se abra como se abra (opcional).
+- **Ventana sin bordes:** el juego va en una ventana sin título ni borde, sin cambiar el modo de la pantalla, con el menú y la partida a la resolución elegida (opcional).
 - **Menú principal a la resolución elegida.** Incluye Opciones, Cargar partida, la configuración de la partida y la pantalla de carga: el menú, que es de 800 x 600, se amplía sin deformarse, centrado y con bandas negras, en lugar de cambiar la pantalla a 800 x 600. Si eliges 800 x 600, el menú queda como el original.
 
 El historial de cambios está en [`CHANGELOG.md`](CHANGELOG.md).
@@ -43,9 +44,10 @@ Para evitarlo, la herramienta mira qué resoluciones admite tu pantalla: las que
       - En Windows suele ser `C:\Program Files (x86)\Patrician III - Imperio de los Mares`.
       - Con Wine, algo como `~/.wine/drive_c/Program Files (x86)/Patrician III - Imperio de los Mares`.
    2. **Marca las resoluciones** que quieres en el menú del juego. También puedes añadir una a mano (ancho y alto). 800 x 600 siempre se queda la primera.
-   3. En **Funciones extra**, deja marcada o desmarca **Saltar los vídeos de inicio**. Viene marcada.
-   4. En **Atajos de teclado**, cambia si quieres la tecla de cada atajo.
-   5. Pulsa **Instalar en el juego**.
+   3. En **Funciones extra**, deja marcada o desmarca **Saltar los vídeos de inicio** (viene marcada).
+   4. En **Pantalla**, elige **Pantalla completa** o **Ventana sin bordes**. Sin bordes, la resolución puede ser tan grande como tu pantalla, pero no más.
+   5. En **Atajos de teclado**, cambia si quieres la tecla de cada atajo.
+   6. Pulsa **Instalar en el juego**.
 4. **Abre el juego**, ve a **Opciones → Resolución de pantalla** y elige con − / +. La resolución se aplica al empezar o cargar una partida, o al momento si la cambias dentro de una partida.
 
 ### Copia de seguridad (obligatoria)
@@ -77,7 +79,7 @@ patrician3-resoluciones --instalar "<carpeta del juego>" --atajos m=K
 patrician3-resoluciones --restaurar "<carpeta del juego>"
 ```
 
-`--con-videos` deja los vídeos de inicio como en el original. `--atajos pausa=P,f12=N` cambia atajos: el atajo (Pausa, F5, F6, F7, F12 o M) y su nueva tecla (Pausa, F1–F7, F9, F11, F12 o una letra salvo la S).
+`--con-videos` deja los vídeos de inicio como en el original. `--sin-bordes` instala la ventana sin bordes. `--atajos pausa=P,f12=N` cambia atajos: el atajo (Pausa, F5, F6, F7, F12 o M) y su nueva tecla (Pausa, F1–F7, F9, F11, F12 o una letra salvo la S).
 
 ### Compilarlo tú (opcional)
 

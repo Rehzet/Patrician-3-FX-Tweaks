@@ -97,6 +97,7 @@ pub struct App {
     /// the person changed the start videos / the shortcuts: choosing a folder with the
     /// mod doesn't replace them with the game's
     intro_touched: bool,
+    windowed_touched: bool,
     keys_touched: bool,
     game_dir: Option<PathBuf>,
     /// the chosen folder has the mod (its manifest), read when the folder or the mod changes
@@ -196,6 +197,7 @@ impl App {
             modes,
             extras: a.extras,
             intro_touched: false,
+            windowed_touched: false,
             keys_touched: false,
             game_dir: None,
             mod_installed: false,
@@ -336,6 +338,11 @@ impl App {
         if !self.intro_touched {
             self.extras.skip_intro = got.skip_intro;
         }
+        if !self.windowed_touched {
+            self.extras.windowed = got.windowed;
+            // window mode is always borderless now
+            self.extras.borderless = got.windowed;
+        }
         if !self.keys_touched {
             self.extras.keys = got.keys;
         }
@@ -386,7 +393,7 @@ impl App {
         self.log.push(plain("", pal().log_text));
         self.log.push(plain("Instalando…", pal().log_bold));
         let refused = display::refused(&self.modes, &self.entries);
-        if !refused.is_empty() {
+        if !refused.is_empty() && !self.extras.windowed {
             self.log.push(plain(
                 format!("⚠ Tu pantalla no admite: {}. Si las eliges en el juego, puede cerrarse.", refused.join(", ")),
                 pal().orange,
@@ -519,8 +526,13 @@ impl App {
                 "No he podido saber qué resoluciones admite tu pantalla: marca solo las que sepas que admite.",
             ),
         }
+        if self.extras.windowed && self.modes.is_some() {
+            Self::label(ui, "Sin bordes, las que son más grandes que tu pantalla salen apagadas: más abajo, en «Pantalla», se explica por qué.");
+        }
         let mut changed = false;
         let modes = self.modes.clone();
+        let windowed = self.extras.windowed;
+        let borderless = self.extras.borderless;
         Self::panel(pal().log_bg).inner_margin(Margin::same(6)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ScrollArea::vertical().id_salt("lista").max_height(130.0).show(ui, |ui| {
@@ -528,15 +540,18 @@ impl App {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
                     for (v, sel) in self.items.iter_mut() {
-                        let ok = display::accepts(&modes, *v);
+                        let ok = display::usable(&modes, *v, windowed, borderless);
                         let mut text = RichText::new(format!("{} x {}", v.w, v.h));
                         if !ok {
                             text = text.color(pal().dim);
                         }
                         let mut resp = ui.add_sized([RES_BUTTON_W, 22.0], egui::Button::selectable(*sel, text));
                         if !ok {
-                            resp = resp
-                                .on_hover_text("Tu pantalla no admite esta resolución: si la eliges en el juego, puede cerrarse.");
+                            resp = resp.on_hover_text(if windowed {
+                                "Es más grande que tu pantalla: el juego se quedaría bloqueado al cargar."
+                            } else {
+                                "Tu pantalla no admite esta resolución: si la eliges en el juego, puede cerrarse."
+                            });
                         }
                         if resp.clicked() {
                             *sel = !*sel;
@@ -576,6 +591,43 @@ impl App {
             self.intro_touched = true;
         }
         self.drawn_extras = true;
+
+        Self::heading(ui, "Pantalla");
+        let before = (self.extras.windowed, self.extras.borderless);
+        let mut mode = before;
+        ui.horizontal(|ui| {
+            ui.radio_value(&mut mode, (false, false), RichText::new("Pantalla completa").color(pal().text));
+            ui.radio_value(&mut mode, (true, true), RichText::new("Ventana sin bordes").color(pal().text));
+        });
+        if mode != before {
+            (self.extras.windowed, self.extras.borderless) = mode;
+            self.windowed_touched = true;
+            if mode.0 {
+                // a window bigger than the screen hangs the game: untick those
+                let modes = self.modes.clone();
+                for (v, s) in &mut self.items {
+                    if !display::fits_window(&modes, *v, mode.1) {
+                        *s = false;
+                    }
+                }
+                self.list_changed();
+            }
+        }
+        let screen = display::screen_size(&self.modes).map(|s| format!("{} x {}", s.w, s.h));
+        match (self.extras.windowed, self.extras.borderless, &screen) {
+            (false, _, _) => Self::label(ui, "El juego cambia la pantalla a la resolución elegida."),
+            (true, _, Some(s)) => Self::label(
+                ui,
+                &format!(
+                    "El juego va en una ventana sin título ni borde, centrada, sin cambiar la pantalla. Puede ser tan grande como tu pantalla ({}), pero no más: con una ventana más grande que la pantalla, el juego no puede dibujar la partida y se queda parado en la pantalla de carga. Por eso las resoluciones mayores salen apagadas.",
+                    s
+                ),
+            ),
+            (true, _, None) => Self::label(
+                ui,
+                "El juego va en una ventana sin título ni borde, centrada, sin cambiar la pantalla. Elige una resolución que no sea más grande que tu pantalla: con una ventana mayor, el juego se queda parado en la pantalla de carga.",
+            ),
+        }
 
         Self::heading(ui, "Atajos de teclado");
         let choices = patcher::key_choices();
@@ -620,6 +672,12 @@ impl App {
         let mut bad = patcher::validate(&self.entries);
         if bad.is_empty() {
             bad = patcher::validate_keys(&self.extras.keys);
+        }
+        if bad.is_empty() && self.extras.windowed {
+            let big = display::too_big_for_window(&self.modes, &self.entries, self.extras.borderless);
+            if !big.is_empty() {
+                bad = format!("En modo ventana no cabe: {}", big.join(", "));
+            }
         }
         let can_install = bad.is_empty() && self.game_dir.is_some() && self.folder_problem.is_none();
         let install_text = if !bad.is_empty() {
@@ -787,6 +845,8 @@ impl App {
             // reinstall with the extras unticked: the game keeps its own bytes there
             // and with other keys: Pause on P, F12's map on N
             self.extras.skip_intro = false;
+            self.extras.windowed = true;
+            self.extras.borderless = true;
             self.extras.keys[patcher::PAUSE] = b'P';
             self.extras.keys[patcher::F12] = b'N';
             // and without 3440 x 1440: its map goes away
@@ -802,8 +862,11 @@ impl App {
             let v2 = patcher::verify_exe(&exe2, &self.entries, self.extras);
             let got2 = patcher::installed_extras(&exe2);
             let without_intro = r2.ok && v2.ok && !got2.skip_intro;
+            let windowed = r2.ok && v2.ok && got2.windowed && got2.borderless && !v.extras.windowed && !v.extras.borderless;
             let keys_moved = r2.ok && v2.ok && got2.keys[patcher::PAUSE] == b'P' && got2.keys[patcher::F12] == b'N';
             self.extras.skip_intro = true;
+            self.extras.windowed = false;
+            self.extras.borderless = false;
             self.extras.keys = patcher::DEFAULT_KEYS;
             self.entries = all_entries;
             let rr = self.restore();
@@ -812,14 +875,15 @@ impl App {
                 && back == original_exe
                 && !t.join("images").join("Vollansichtskarte_3440x1440.bmp").exists()
                 && !patcher::is_installed(&t);
-            ok = installed && v.extras.skip_intro && without_intro && keys_moved && map_dropped && restored;
+            ok = installed && v.extras.skip_intro && without_intro && windowed && keys_moved && map_dropped && restored;
             detail = format!(
-                "instalado con copia de seguridad ({} archivos en la lista, exe original guardado: {}), {} entradas en el menú, sin vídeos de inicio {}; reinstalado con vídeos: {}, atajos Pausa → P y F12 → N: {}, sin 3440 x 1440 y su mapa borrado: {}; restaurado: exe original {}, archivos añadidos borrados {}",
+                "instalado con copia de seguridad ({} archivos en la lista, exe original guardado: {}), {} entradas en el menú, sin vídeos de inicio {}; reinstalado con vídeos: {}, en ventana sin bordes: {}, atajos Pausa → P y F12 → N: {}, sin 3440 x 1440 y su mapa borrado: {}; restaurado: exe original {}, archivos añadidos borrados {}",
                 m.len(),
                 backup_exe == original_exe,
                 v.count,
                 v.extras.skip_intro,
                 without_intro,
+                windowed,
                 keys_moved,
                 map_dropped,
                 back == original_exe,
@@ -851,6 +915,7 @@ impl App {
         self.entries = display::default_entries(&self.modes);
         self.extras = Extras::default();
         self.intro_touched = false;
+        self.windowed_touched = false;
         self.keys_touched = false;
         self.fill_list();
     }

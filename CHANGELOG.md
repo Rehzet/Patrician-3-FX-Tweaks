@@ -6,6 +6,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 
 ## [Unreleased]
 
+### Added
+- **Ventana sin bordes**: nuevo apartado «Pantalla» para elegir entre pantalla completa (como hasta ahora) o ventana sin bordes. En la ventana sin bordes el juego no cambia el modo de la pantalla: va en una ventana sin título ni borde, centrada, y el menú, la pantalla de carga y la partida usan la resolución elegida, como en pantalla completa. Puede ser tan grande como la pantalla, pero no más: con una ventana mayor el juego se queda parado en la pantalla de carga, así que esas resoluciones salen apagadas y la ventana explica por qué. Desde la línea de órdenes: `--sin-bordes`.
+
 ## [2.7.1] - 2026-12-16
 
 ### Fixed

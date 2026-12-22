@@ -7,7 +7,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 ## [Unreleased]
 
 ### Added
-- **Límite de fotogramas por segundo**: el juego viene limitado a 50. En «Pantalla» se puede subir a 60, 100 o 144, o quitar el límite, para que el movimiento del mapa vaya más suave. Desde la línea de órdenes: `--fps 60`, `--fps 144`, `--fps sin-limite`…
+- **Límite de fotogramas por segundo**: el juego viene limitado a 50. En «Pantalla» se puede subir a 60, 100 o 144, poner otro número (de 10 a 1000) o quitar el límite, para que el movimiento del mapa vaya más suave. Desde la línea de órdenes: `--fps 60`, `--fps 75`, `--fps sin-limite`…
 
 ## [2.8.0] - 2026-12-22
 

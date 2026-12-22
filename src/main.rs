@@ -3,7 +3,7 @@
 // files from it, always backs up what it replaces, installs, and can restore.
 //
 // One native program, nothing else to install. Command line (optional):
-//   --instalar <carpeta del juego> [--resoluciones 1280x720,1920x1080,...] [--con-videos] [--sin-bordes] [--fps 60|100|144|sin-limite] [--atajos pausa=P,f12=N,...]
+//   --instalar <carpeta del juego> [--resoluciones 1280x720,1920x1080,...] [--con-videos] [--sin-bordes] [--fps 60|75|144|...|sin-limite] [--atajos pausa=P,f12=N,...]
 //   --restaurar <carpeta del juego>
 //   --screenshot <archivo.png>   --self-test <archivo.json>   (checks)
 #![cfg_attr(windows, windows_subsystem = "windows")]
@@ -71,14 +71,17 @@ fn parse_args() -> Args {
             "--instalar" | "--make-mod" => a.install = Some(abs(v)),
             "--restaurar" => a.restore = Some(abs(v)),
             "--fps" => {
-                // --fps 50|60|100|144|sin-limite
+                // --fps sin-limite, or any rate from FPS_MIN to FPS_MAX (presets keep their own byte)
                 let want = v.trim().to_lowercase().replace('í', "i");
-                match patcher::FPS_CHOICES
-                    .iter()
-                    .find(|(_, name)| name.to_lowercase().replace('í', "i").replace(' ', "-") == want)
-                {
-                    Some((ms, _)) => a.extras.frame_ms = *ms,
-                    None => a.warnings.push(format!("Límite de fotogramas no válido, se ignora: {} (50, 60, 100, 144 o sin-limite)", v)),
+                match want.parse::<u32>() {
+                    Ok(f) if (patcher::FPS_MIN..=patcher::FPS_MAX).contains(&f) => a.extras.frame_ms = patcher::frame_ms_for(f),
+                    _ if want == "sin-limite" => a.extras.frame_ms = 0,
+                    _ => a.warnings.push(format!(
+                        "Límite de fotogramas no válido, se ignora: {} (de {} a {}, o sin-limite)",
+                        v,
+                        patcher::FPS_MIN,
+                        patcher::FPS_MAX
+                    )),
                 }
             }
             "--atajos" => {

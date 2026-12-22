@@ -164,9 +164,33 @@ pub const FPS_SLEEP_VA: u32 = 0x411c92;
 pub const FPS_ORIG: u8 = 0x14;
 pub const FPS_CHOICES: [(u8, &str); 5] = [(20, "50"), (16, "60"), (10, "100"), (7, "144"), (0, "Sin límite")];
 
+/// Custom limits: both bytes are sign-extended imm8 (so at most 127 ms), and the
+/// frame time is whole ms, so a custom rate is rounded to 1000 / ms.
+pub const FPS_MIN: u32 = 10;
+pub const FPS_MAX: u32 = 1000;
+
+/// The frame-time byte for a rate in frames a second: a preset's own byte when it
+/// names one (60 → 16), otherwise the nearest whole ms.
+pub fn frame_ms_for(fps: u32) -> u8 {
+    let fps = fps.clamp(FPS_MIN, FPS_MAX);
+    if let Some(c) = FPS_CHOICES.iter().find(|c| c.1 == fps.to_string()) {
+        return c.0;
+    }
+    ((1000 + fps / 2) / fps) as u8
+}
+
+/// The rate a frame-time byte gives (0 = no limit).
+pub fn fps_of(ms: u8) -> u32 {
+    match FPS_CHOICES.iter().find(|c| c.0 == ms).and_then(|c| c.1.parse().ok()) {
+        Some(f) => f,
+        None if ms == 0 => 0,
+        None => (1000 + ms as u32 / 2) / ms as u32,
+    }
+}
+
 /// The name of a frame-time byte (for the log, the window and --fps).
 pub fn fps_name(ms: u8) -> String {
-    FPS_CHOICES.iter().find(|c| c.0 == ms).map(|c| c.1.to_string()).unwrap_or_else(|| format!("{} ms", ms))
+    FPS_CHOICES.iter().find(|c| c.0 == ms).map(|c| c.1.to_string()).unwrap_or_else(|| format!("≈{}", fps_of(ms)))
 }
 
 // ---------------------------------------------------------------- shortcuts
@@ -598,6 +622,10 @@ pub fn patch_exe(src: &[u8], entries: &[Res], extras: Extras) -> Result<Patched,
     let bad = validate_keys(&extras.keys);
     if !bad.is_empty() {
         return Err(bad);
+    }
+    // sign-extended imm8: 128 ms and up would turn negative
+    if extras.frame_ms > 0x7f {
+        return Err(format!("Límite de fotogramas no válido: {} ms por fotograma (como mucho 127).", extras.frame_ms));
     }
     let mut d = src.to_vec();
     if d.len() != FILE_SIZE_113 {
@@ -1833,6 +1861,7 @@ mod tests {
             (false, true, true, 7, DEFAULT_KEYS),
             (true, true, true, 0, moved),
             (false, false, false, 16, moved),
+            (true, false, false, frame_ms_for(75), DEFAULT_KEYS),
         ] {
             let extras = Extras { skip_intro, windowed, borderless, frame_ms, keys };
             let p = patch_exe(&src, &entries, extras).expect("patch");
@@ -1846,6 +1875,24 @@ mod tests {
             }
             assert_eq!(recover_original(&p.data), src);
         }
+    }
+
+    #[test]
+    fn custom_frame_rates() {
+        // presets keep their own byte; the rest round to whole ms
+        assert_eq!(frame_ms_for(60), 16);
+        assert_eq!(frame_ms_for(144), 7);
+        assert_eq!(frame_ms_for(75), 13);
+        assert_eq!(frame_ms_for(30), 33);
+        assert_eq!(frame_ms_for(FPS_MIN), 100);
+        assert_eq!(frame_ms_for(FPS_MAX), 1);
+        assert_eq!(frame_ms_for(5), 100);
+        assert_eq!(fps_of(16), 60);
+        assert_eq!(fps_of(13), 77);
+        assert_eq!(fps_name(13), "≈77");
+        assert_eq!(fps_name(0), "Sin límite");
+        let bad = Extras { frame_ms: 0x80, ..Extras::default() };
+        assert!(patch_exe(&[], &[Res { w: 800, h: 600 }, Res { w: 1920, h: 1080 }], bad).err().unwrap_or_default().contains("fotogramas"));
     }
 
     #[test]

@@ -879,4 +879,5 @@ Issue #34.
   Así el juego nunca pasa de 50 fotogramas por segundo.
 - **El movimiento va por tiempo.** El desplazamiento del mapa (0x425520…) y el resto usan la duración del fotograma (`0x6E27E4`), no el número de fotogramas: con más fotogramas, el juego no debería ir más rápido.
 - **El cambio** (`FPS_VA` y `FPS_SLEEP_VA`, `Extras.frame_ms`): los bytes de 0x411C8B y 0x411C92 son el fotograma más corto en ms. Hay que cambiar los dos: con solo el primero, el juego seguía durmiendo hasta los 20 ms y se quedaba en 50 FPS (lo vio la persona con `GALLIUM_HUD=fps`). 20 = 50 FPS (el del juego), 16 = 60, 10 = 100, 7 = 144 y 0 = sin límite (queda el descanso de 1 ms por fotograma).
+- **Otro número** (`frame_ms_for`): de 10 a 1000 FPS, redondeado a ms enteros, así que el límite real es 1000 / ms (75 → 13 ms ≈ 77 FPS; la ventana lo indica). Los números de las opciones fijas usan su byte (60 → 16, no 17). Los dos bytes son `imm8` con signo (`83 f9` y `83 c0`): más de 127 ms sería negativo, y `patch_exe` lo rechaza.
 - **Sin probar en el juego.**

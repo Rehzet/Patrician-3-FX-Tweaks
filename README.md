@@ -13,7 +13,7 @@ Qué incluye:
 - **Atajos de teclado a tu gusto:** Pausa, F5, F6, F7, F12 y M pueden ir en otra tecla.
 - **Sin vídeos de inicio:** el juego arranca directamente en el menú, sin el tráiler ni la introducción, se abra como se abra (opcional).
 - **Ventana sin bordes:** el juego va en una ventana sin título ni borde, sin cambiar el modo de la pantalla, con el menú y la partida a la resolución elegida (opcional).
-- **Más fotogramas por segundo:** el juego viene limitado a 50; se puede subir a 60, 100 o 144, o quitar el límite (opcional).
+- **Más fotogramas por segundo:** el juego viene limitado a 50; se puede subir a 60, 100 o 144, poner otro número o quitar el límite (opcional).
 - **Menú principal a la resolución elegida.** Incluye Opciones, Cargar partida, la configuración de la partida y la pantalla de carga: el menú, que es de 800 x 600, se amplía sin deformarse, centrado y con bandas negras, en lugar de cambiar la pantalla a 800 x 600. Si eliges 800 x 600, el menú queda como el original.
 
 El historial de cambios está en [`CHANGELOG.md`](CHANGELOG.md).
@@ -80,7 +80,7 @@ patrician3-resoluciones --instalar "<carpeta del juego>" --atajos m=K
 patrician3-resoluciones --restaurar "<carpeta del juego>"
 ```
 
-`--con-videos` deja los vídeos de inicio como en el original. `--sin-bordes` instala la ventana sin bordes. `--fps 60`, `--fps 100`, `--fps 144` o `--fps sin-limite` cambian el límite de fotogramas por segundo. `--atajos pausa=P,f12=N` cambia atajos: el atajo (Pausa, F5, F6, F7, F12 o M) y su nueva tecla (Pausa, F1–F7, F9, F11, F12 o una letra salvo la S).
+`--con-videos` deja los vídeos de inicio como en el original. `--sin-bordes` instala la ventana sin bordes. `--fps 60`, `--fps 144`, cualquier número de 10 a 1000 o `--fps sin-limite` cambian el límite de fotogramas por segundo. `--atajos pausa=P,f12=N` cambia atajos: el atajo (Pausa, F5, F6, F7, F12 o M) y su nueva tecla (Pausa, F1–F7, F9, F11, F12 o una letra salvo la S).
 
 ### Compilarlo tú (opcional)
 

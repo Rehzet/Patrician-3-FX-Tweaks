@@ -51,7 +51,7 @@ Documentación técnica completa de la modificación de `Patrician3.exe`: pasar 
 29. [Saltar los vídeos de inicio](#29-saltar-los-vídeos-de-inicio)
 30. [Resoluciones que admite la pantalla](#30-resoluciones-que-admite-la-pantalla)
 31. [Atajos de teclado personalizables](#31-atajos-de-teclado-personalizables)
-32. [Modo ventana](#32-modo-ventana)
+32. [Ventana sin bordes](#32-ventana-sin-bordes)
 
 ---
 
@@ -851,19 +851,20 @@ Comprobado en `Patrician3.exe` 1.13 sin modificar:
 
 **Conclusión:** todas las letras salvo la S se pueden usar como atajo; `key_choices()` no cambia.
 
-## 32. Modo ventana
+## 32. Ventana sin bordes
 
 Issue #34.
 
-- **El juego ya lo trae.** La estructura de modo global (`0x6E2660`) tiene en `+0x20` el indicador de pantalla completa. Al arrancar, 0x48A09C lo pone a 1 (`mov [0x6E2680],esi`, con `esi = 1`) sin leerlo de ningún sitio: ni `P2.CFG`, ni el registro, ni la línea de órdenes. Con 0:
+- **El juego ya tiene un modo ventana.** La estructura de modo global (`0x6E2660`) tiene en `+0x20` el indicador de pantalla completa. Al arrancar, 0x48A09C lo pone a 1 (`mov [0x6E2680],esi`, con `esi = 1`) sin leerlo de ningún sitio: ni `P2.CFG`, ni el registro, ni la línea de órdenes. Con 0:
   - 0x48A0EE crea la ventana de 800 x 600 en lugar de 0 x 0 (`FUN_00415780`);
-  - `FUN_004117a0` no quita el título ni el borde. En los cambios de modo siguientes (0x411896) pone la ventana al tamaño pedido más el marco (`GetSystemMetrics` 7, 8 y 4) y no cambia el modo de la pantalla;
+  - `FUN_004117a0` no quita el título ni el borde y, en los cambios de modo siguientes (0x411896), pone la ventana al tamaño pedido más el marco (`GetSystemMetrics` 7, 8 y 4), sin cambiar el modo de la pantalla;
   - el renderizador (`ddraw_dll.dll`) dibuja en el primario del escritorio y lleva sus copias al área cliente de la ventana (`ClientToScreen`, 0x50040D0, cuando el destino es el objeto de pantalla `0x500FD10`).
-- **El cambio** (`WINDOWED_PATCHES`, opcional): en 0x48A09C, `89 35` pasa a `89 1D` (`ebx`, que ahí vale 0).
-- **Menú y pantalla de carga** (`asm/menu.S`):
-  - `setmode`: la primera vez que se pide el modo la ventana no cambia de tamaño. En modo menú, si el modo es en ventana, `winsize` le da el tamaño elegido más el marco con `SetWindowPos` (sin moverla).
-  - `present`: si el destino es el primario en ventana, apunta dónde está el área cliente (`ClientToScreen` con la ventana de `[pantalla+0x4C]`) y crea su superficie del tamaño de la pantalla (`GetSystemMetrics` 0 y 1). El renderizador deja el menú en esa superficie, en la posición de la ventana, y desde ahí se amplía a la ventana. En ventana pinta de negro solo las bandas: pintar toda el área antes de ampliar parpadea en el primario.
-- **Límite: la ventana tiene que caber en la pantalla.** Probado con Wine en niri, escritorio de 1920 x 1080: con 1920 x 1080 elegido la ventana (más el título) no cabe, el compositor la deja en 1920 x 1060 y el juego se queda bloqueado en la pantalla de carga. Con 1600 x 900 carga y juega bien. La herramienta solo deja elegir en modo ventana tamaños con al menos 16 px de ancho y 64 px de alto de margen respecto a la pantalla (`display::fits_window`, margen estimado para el borde, el título y un panel).
-- **Probado en el juego** (copia con Wine): el modo ventana del juego original (solo el byte de 0x48A09C), y con el mod a 1600 x 900 el menú, la pantalla de carga y la partida.
-- **Ventana sin bordes** (`Extras.borderless`; la herramienta escribe 1 en `0x71D944`): `winsize` quita el título y el borde como hace el juego en pantalla completa (`GetWindowLongA`/`SetWindowLongA` con `style & 0xFF3BFFFF`, 0x4117CB) y centra la ventana (`SetWindowPos` con `SWP_NOZORDER | SWP_FRAMECHANGED`). `setmode` lo vuelve a hacer después de cada cambio de modo, porque `FUN_004117a0` le pone otra vez el marco. Así puede tener el tamaño de la pantalla: probado a 1920 x 1080 en un escritorio de 1920 x 1080 (niri la trata como una ventana más, de 1920 x 1080). La herramienta solo pide que no sea más grande que la pantalla.
-- **Sin probar en Windows.**
+- **El cambio:**
+  - `WINDOWED_PATCHES`: en 0x48A09C, `89 35` pasa a `89 1D` (`ebx`, que ahí vale 0).
+  - La herramienta escribe 1 en `0x71D944` (`BORDERLESS_VA`). `winsize` (`asm/menu.S`) quita el título y el borde como hace el juego en pantalla completa (`GetWindowLongA`/`SetWindowLongA` con `style & 0xFF3BFFFF`, 0x4117CB) y centra la ventana (`SetWindowPos` con `SWP_NOZORDER | SWP_FRAMECHANGED`). `setmode` lo vuelve a hacer después de cada cambio de modo, porque `FUN_004117a0` le pone otra vez el marco, y la primera vez, que el juego no cambia el tamaño de la ventana.
+- **Menú y pantalla de carga** (`present`): si el destino es el primario en ventana, apunta dónde está el área cliente (`ClientToScreen` con la ventana de `[pantalla+0x4C]`) y crea su superficie del tamaño de la pantalla (`GetSystemMetrics` 0 y 1). El renderizador deja el menú en esa superficie, en la posición de la ventana, y desde ahí se amplía a la ventana. Solo pinta de negro las bandas: pintar toda el área antes de ampliar parpadea en el primario.
+- **Límite: no más grande que la pantalla.** El juego no se cuelga: su bucle sigue (0x40B760 → 0x40D110 → espera entre fotogramas, 0x411C9A, visto con winedbg), pero la copia del renderizador a una ventana que se sale de la pantalla falla en cada fotograma y la imagen se queda en la pantalla de carga. La herramienta solo deja elegir resoluciones que quepan (`display::fits_window`).
+- **Descartado:**
+  - una ventana normal, con título y borde: necesita margen, así que no admite la resolución de la pantalla;
+  - reducir la imagen a una ventana más pequeña cuando la resolución no cabe: cargaba, pero daba muchos problemas en la partida.
+- **Probado en el juego** (copia con Wine, niri, 1920 x 1080): sin bordes a 1920 x 1080 y a 1600 x 900, menú, pantalla de carga y partida. Sin probar en Windows.

@@ -340,7 +340,8 @@ impl App {
         }
         if !self.windowed_touched {
             self.extras.windowed = got.windowed;
-            self.extras.borderless = got.borderless;
+            // window mode is always borderless now
+            self.extras.borderless = got.windowed;
         }
         if !self.keys_touched {
             self.extras.keys = got.keys;
@@ -526,7 +527,7 @@ impl App {
             ),
         }
         if self.extras.windowed && self.modes.is_some() {
-            Self::label(ui, "En ventana, las que no caben en tu pantalla salen apagadas: más abajo, en «Pantalla», se explica por qué.");
+            Self::label(ui, "Sin bordes, las que son más grandes que tu pantalla salen apagadas: más abajo, en «Pantalla», se explica por qué.");
         }
         let mut changed = false;
         let modes = self.modes.clone();
@@ -546,9 +547,7 @@ impl App {
                         }
                         let mut resp = ui.add_sized([RES_BUTTON_W, 22.0], egui::Button::selectable(*sel, text));
                         if !ok {
-                            resp = resp.on_hover_text(if windowed && !borderless {
-                                "Con la barra de título y el borde, esta ventana sería más grande que tu pantalla y el juego se quedaría bloqueado al cargar. Con «Ventana sin bordes» sí cabe si es del tamaño de tu pantalla."
-                            } else if windowed {
+                            resp = resp.on_hover_text(if windowed {
                                 "Es más grande que tu pantalla: el juego se quedaría bloqueado al cargar."
                             } else {
                                 "Tu pantalla no admite esta resolución: si la eliges en el juego, puede cerrarse."
@@ -598,7 +597,6 @@ impl App {
         let mut mode = before;
         ui.horizontal(|ui| {
             ui.radio_value(&mut mode, (false, false), RichText::new("Pantalla completa").color(pal().text));
-            ui.radio_value(&mut mode, (true, false), RichText::new("Ventana").color(pal().text));
             ui.radio_value(&mut mode, (true, true), RichText::new("Ventana sin bordes").color(pal().text));
         });
         if mode != before {
@@ -618,24 +616,16 @@ impl App {
         let screen = display::screen_size(&self.modes).map(|s| format!("{} x {}", s.w, s.h));
         match (self.extras.windowed, self.extras.borderless, &screen) {
             (false, _, _) => Self::label(ui, "El juego cambia la pantalla a la resolución elegida."),
-            (true, false, Some(s)) => Self::label(
+            (true, _, Some(s)) => Self::label(
                 ui,
                 &format!(
-                    "El juego va en una ventana con barra de título y borde. Todo eso tiene que caber en tu pantalla ({}), así que solo se pueden elegir resoluciones algo más pequeñas: una ventana más grande que la pantalla deja el juego bloqueado al cargar. Para jugar al tamaño de tu pantalla, elige «Ventana sin bordes».",
+                    "El juego va en una ventana sin título ni borde, centrada, sin cambiar la pantalla. Puede ser tan grande como tu pantalla ({}), pero no más: con una ventana más grande que la pantalla, el juego no puede dibujar la partida y se queda parado en la pantalla de carga. Por eso las resoluciones mayores salen apagadas.",
                     s
                 ),
             ),
-            (true, false, None) => Self::label(
+            (true, _, None) => Self::label(
                 ui,
-                "El juego va en una ventana con barra de título y borde. Elige una resolución algo más pequeña que tu pantalla: una ventana más grande deja el juego bloqueado al cargar.",
-            ),
-            (true, true, Some(s)) => Self::label(
-                ui,
-                &format!("El juego va en una ventana sin título ni borde, centrada. Puede ser tan grande como tu pantalla ({}), pero no más.", s),
-            ),
-            (true, true, None) => Self::label(
-                ui,
-                "El juego va en una ventana sin título ni borde, centrada. Puede ser tan grande como tu pantalla, pero no más.",
+                "El juego va en una ventana sin título ni borde, centrada, sin cambiar la pantalla. Elige una resolución que no sea más grande que tu pantalla: con una ventana mayor, el juego se queda parado en la pantalla de carga.",
             ),
         }
 

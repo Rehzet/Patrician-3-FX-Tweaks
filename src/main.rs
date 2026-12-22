@@ -3,7 +3,7 @@
 // files from it, always backs up what it replaces, installs, and can restore.
 //
 // One native program, nothing else to install. Command line (optional):
-//   --instalar <carpeta del juego> [--resoluciones 1280x720,1920x1080,...] [--con-videos] [--ventana | --sin-bordes] [--atajos pausa=P,f12=N,...]
+//   --instalar <carpeta del juego> [--resoluciones 1280x720,1920x1080,...] [--con-videos] [--sin-bordes] [--atajos pausa=P,f12=N,...]
 //   --restaurar <carpeta del juego>
 //   --screenshot <archivo.png>   --self-test <archivo.json>   (checks)
 #![cfg_attr(windows, windows_subsystem = "windows")]
@@ -48,10 +48,6 @@ fn parse_args() -> Args {
         // flags without a value
         if opt == "--con-videos" {
             a.extras.skip_intro = false;
-            continue;
-        }
-        if opt == "--ventana" {
-            a.extras.windowed = true;
             continue;
         }
         if opt == "--sin-bordes" {

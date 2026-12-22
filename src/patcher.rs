@@ -329,7 +329,7 @@ pub fn installed_keys(d: &[u8]) -> Keys {
 pub struct Extras {
     pub skip_intro: bool,
     pub windowed: bool,
-    /// window mode without title or border, centred (needs `windowed`)
+    /// mirrors `windowed`: window mode is always borderless (the framed window was dropped)
     pub borderless: bool,
     pub keys: Keys,
 }
@@ -664,7 +664,7 @@ pub fn patch_exe(src: &[u8], entries: &[Res], extras: Extras) -> Result<Patched,
     } else {
         changes.push("vídeos de inicio: se dejan como en el original (elegido así)".into());
     }
-    if extras.borderless {
+    if extras.windowed {
         put(&mut d, BORDERLESS_VA, &1u32.to_le_bytes());
         changes.push("modo ventana sin bordes: sin título ni borde, centrada".into());
     }
@@ -753,7 +753,7 @@ pub fn verify_exe(d: &[u8], entries: &[Res], extras: Extras) -> Verified {
     // a feature left out keeps the game's own bytes
     let extras_ok = (if extras.skip_intro { out.extras.skip_intro } else { clean_of(d, &SKIP_INTRO_PATCHES) })
         && (if extras.windowed { out.extras.windowed } else { clean_of(d, &WINDOWED_PATCHES) })
-        && out.extras.borderless == (extras.windowed && extras.borderless);
+        && out.extras.borderless == extras.windowed;
     out.ok = cave_ok
         && menu_ok
         && keys_ok
@@ -1798,7 +1798,7 @@ mod tests {
         let moved: Keys = [b'P', 0x78, 0x75, 0x76, b'N', b'K'];
         for (skip_intro, windowed, borderless, keys) in [
             (true, false, false, DEFAULT_KEYS),
-            (false, true, false, DEFAULT_KEYS),
+            (false, true, true, DEFAULT_KEYS),
             (true, true, true, moved),
             (false, false, false, moved),
         ] {

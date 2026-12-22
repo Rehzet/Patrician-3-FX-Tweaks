@@ -39,26 +39,32 @@ pub fn accepts(modes: &Option<Vec<Res>>, v: Res) -> bool {
 /// the loading screen (tested with Wine on niri: the compositor shrinks it).
 pub const WINDOW_MARGIN: (u32, u32) = (16, 64);
 
-/// Whether a window of this client size fits the screen in window mode (the screen is
-/// its largest mode; true when the list is unknown).
-pub fn fits_window(modes: &Option<Vec<Res>>, v: Res) -> bool {
-    let Some(list) = modes else { return true };
-    let Some(screen) = list.iter().copied().max_by_key(|m| m.w as u64 * m.h as u64) else { return true };
-    v == patcher::r(800, 600) || (v.w + WINDOW_MARGIN.0 <= screen.w && v.h + WINDOW_MARGIN.1 <= screen.h)
+/// The screen's size: its largest mode.
+pub fn screen_size(modes: &Option<Vec<Res>>) -> Option<Res> {
+    modes.as_ref()?.iter().copied().max_by_key(|m| m.w as u64 * m.h as u64)
+}
+
+/// Whether a window of this client size fits the screen (true when the screen is
+/// unknown). A framed window needs room for its title and border; a borderless one
+/// can be as big as the screen.
+pub fn fits_window(modes: &Option<Vec<Res>>, v: Res, borderless: bool) -> bool {
+    let Some(screen) = screen_size(modes) else { return true };
+    let (mw, mh) = if borderless { (0, 0) } else { WINDOW_MARGIN };
+    v == patcher::r(800, 600) || (v.w + mw <= screen.w && v.h + mh <= screen.h)
 }
 
 /// Whether the game can use this size: the screen accepts it or, in window mode, it fits.
-pub fn usable(modes: &Option<Vec<Res>>, v: Res, windowed: bool) -> bool {
+pub fn usable(modes: &Option<Vec<Res>>, v: Res, windowed: bool, borderless: bool) -> bool {
     if windowed {
-        fits_window(modes, v)
+        fits_window(modes, v, borderless)
     } else {
         accepts(modes, v)
     }
 }
 
 /// Chosen sizes that don't fit the screen as a window, as "W x H".
-pub fn too_big_for_window(modes: &Option<Vec<Res>>, entries: &[Res]) -> Vec<String> {
-    entries.iter().filter(|&&v| !fits_window(modes, v)).map(|v| format!("{} x {}", v.w, v.h)).collect()
+pub fn too_big_for_window(modes: &Option<Vec<Res>>, entries: &[Res], borderless: bool) -> Vec<String> {
+    entries.iter().filter(|&&v| !fits_window(modes, v, borderless)).map(|v| format!("{} x {}", v.w, v.h)).collect()
 }
 
 /// Chosen sizes (besides 800 x 600) the screen doesn't accept, as "W x H".
@@ -287,15 +293,20 @@ DP-1 disconnected (normal left inverted right x axis y axis)
     #[test]
     fn window_must_fit_the_screen() {
         let modes = Some(vec![patcher::r(800, 600), patcher::r(1600, 900), patcher::r(1920, 1080)]);
-        assert!(fits_window(&modes, patcher::r(1600, 900)));
-        assert!(!fits_window(&modes, patcher::r(1920, 1080))); // what hung on the loading screen
-        assert!(!fits_window(&modes, patcher::r(1680, 1050)));
-        assert!(fits_window(&modes, patcher::r(800, 600)));
-        assert!(fits_window(&None, patcher::r(3840, 2160)));
-        assert_eq!(too_big_for_window(&modes, &[patcher::r(1600, 900), patcher::r(1920, 1080)]), vec!["1920 x 1080"]);
+        assert!(fits_window(&modes, patcher::r(1600, 900), false));
+        assert!(!fits_window(&modes, patcher::r(1920, 1080), false)); // what hung on the loading screen
+        assert!(!fits_window(&modes, patcher::r(1680, 1050), false));
+        assert!(fits_window(&modes, patcher::r(800, 600), false));
+        assert!(fits_window(&None, patcher::r(3840, 2160), false));
+        let both = [patcher::r(1600, 900), patcher::r(1920, 1080)];
+        assert_eq!(too_big_for_window(&modes, &both, false), vec!["1920 x 1080"]);
+        // without a frame the screen's own size fits, but nothing bigger
+        assert!(fits_window(&modes, patcher::r(1920, 1080), true));
+        assert!(!fits_window(&modes, patcher::r(1920, 1200), true));
+        assert!(too_big_for_window(&modes, &both, true).is_empty());
         // in a window the screen needn't list the size, only fit it
-        assert!(usable(&modes, patcher::r(1366, 768), true));
-        assert!(!usable(&modes, patcher::r(1366, 768), false));
+        assert!(usable(&modes, patcher::r(1366, 768), true, false));
+        assert!(!usable(&modes, patcher::r(1366, 768), false, false));
     }
 
     #[test]

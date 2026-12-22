@@ -94,6 +94,8 @@ setmode:
         cmp dword ptr [MODE+0x20], 0    /* window mode: the window gets the chosen size */
         jne 22f                         /* (the first mode set doesn't resize it) */
         mov ecx, [esp+12]               /* hwnd */
+        mov edx, [RW]
+        mov eax, [RH]
         call winsize
 22:
         mov eax, [RW]
@@ -139,16 +141,39 @@ setmode:
         push dword ptr [esp+8]
         call orig
         add esp, 8
-        ret
+        /* borderless window: the game framed it, take the frame away again */
+        test eax, eax
+        jz 91f
+        cmp dword ptr [BORDERLESS], 0
+        je 91f
+        mov edx, [esp+8]                /* mode */
+        cmp dword ptr [edx+0x20], 0
+        jne 91f
+        push eax
+        mov ecx, [esp+8]                /* hwnd */
+        mov eax, [edx+12]
+        mov edx, [edx+8]
+        call winsize
+        pop eax
+91:     ret
 orig:   mov eax, [0x6e27b0]             /* the instruction the hook replaced */
         push 0x4117a5
         ret
 
-/* winsize(ecx = hwnd): a framed window whose client area is RW x RH, as FUN_004117a0
-   does on later mode changes (0x411896), without moving it. */
+/* winsize(ecx = hwnd, edx = width, eax = height): the window for a client area of that
+   size. Framed: as FUN_004117a0 does on later mode changes (0x411896), without moving
+   it. Borderless (BORDERLESS, set by the tool): no title or border, as the game does in
+   full screen (0x4117cb: style & 0xff3bffff), centred on the screen. */
+        .set BORDERLESS, 0x71d944
+        .set WINW,      0x71d948
+        .set WINH,      0x71d94c
 winsize:
         pushad
         mov esi, ecx
+        mov [WINW], edx
+        mov [WINH], eax
+        cmp dword ptr [BORDERLESS], 0
+        jne 5f
         push 7                          /* SM_CXFIXEDFRAME */
         call [0x66b4c0]
         lea ebp, [eax+eax]
@@ -159,14 +184,45 @@ winsize:
         call [0x66b4c0]
         add edi, eax
         push 6                          /* SWP_NOMOVE | SWP_NOZORDER */
-        mov eax, [RH]
+        mov eax, [WINH]
         add eax, edi
         push eax
-        mov eax, [RW]
+        mov eax, [WINW]
         add eax, ebp
         push eax
         push 0
         push 0
+        push 0
+        push esi
+        call [0x66b4bc]                 /* SetWindowPos */
+        popad
+        ret
+5:      push -16                        /* GWL_STYLE */
+        push esi
+        call [0x66b4b4]                 /* GetWindowLongA */
+        and eax, 0xff3bffff             /* no WS_CAPTION, no WS_THICKFRAME */
+        push eax
+        push -16
+        push esi
+        call [0x66b4b8]                 /* SetWindowLongA */
+        push 0                          /* SM_CXSCREEN */
+        call [0x66b4c0]
+        sub eax, [WINW]
+        sar eax, 1
+        jns 6f
+        xor eax, eax
+6:      mov ebx, eax
+        push 1                          /* SM_CYSCREEN */
+        call [0x66b4c0]
+        sub eax, [WINH]
+        sar eax, 1
+        jns 7f
+        xor eax, eax
+7:      push 0x24                       /* SWP_NOZORDER | SWP_FRAMECHANGED */
+        push dword ptr [WINH]
+        push dword ptr [WINW]
+        push eax
+        push ebx
         push 0
         push esi
         call [0x66b4bc]                 /* SetWindowPos */

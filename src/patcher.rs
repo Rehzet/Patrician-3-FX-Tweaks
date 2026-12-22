@@ -144,6 +144,10 @@ pub const SKIP_INTRO_PATCHES: [Small; 1] = [
 /// every mode change, and no display mode change. The menu and the loading screen are
 /// stretched to the chosen size inside the window, as in full screen: present
 /// (asm/menu.S) follows the window's client area on the primary surface.
+/// Borderless window (a variant of window mode): asm/menu.S takes the title and border
+/// away and centres the window when this u32 is 1 (winsize).
+pub const BORDERLESS_VA: u32 = 0x71d944;
+
 pub const WINDOWED_PATCHES: [Small; 1] = [
     Small { va: 0x48a09c, orig: "893580266e00", new: "891d80266e00", what: "modo ventana: el juego no cambia el modo de la pantalla (0x48a09c)" },
 ];
@@ -325,12 +329,14 @@ pub fn installed_keys(d: &[u8]) -> Keys {
 pub struct Extras {
     pub skip_intro: bool,
     pub windowed: bool,
+    /// window mode without title or border, centred (needs `windowed`)
+    pub borderless: bool,
     pub keys: Keys,
 }
 
 impl Default for Extras {
     fn default() -> Self {
-        Extras { skip_intro: true, windowed: false, keys: DEFAULT_KEYS }
+        Extras { skip_intro: true, windowed: false, borderless: false, keys: DEFAULT_KEYS }
     }
 }
 
@@ -347,18 +353,22 @@ pub fn installed_extras(d: &[u8]) -> Extras {
     Extras {
         skip_intro: has_patches(d, &SKIP_INTRO_PATCHES),
         windowed: has_patches(d, &WINDOWED_PATCHES),
+        borderless: has_patches(d, &WINDOWED_PATCHES)
+            && d.len() > FILE_SIZE_113
+            && u32_at(bytes_at(d, BORDERLESS_VA, 4), 0) == 1,
         keys: installed_keys(d),
     }
 }
 
 /// Main menu at the chosen resolution (asm/menu.S, assembled at 0x71d000 in the 0x1000
 /// bytes the mod adds to the end of .rsrc): setmode +0x0 (entry of FUN_004117a0),
-/// present +0x204 (the offscreen -> back buffer copy at 0x40d6e1, and the two copies
-/// of the loading screen at 0x45b695 and 0x459701), mouse +0x4b8
-/// (OnMouseMove, 0x415a90), typing +0x532 / pretype +0x567 / gamekey +0x576 (no
+/// present +0x2a8 (the offscreen -> back buffer copy at 0x40d6e1, and the two copies
+/// of the loading screen at 0x45b695 and 0x459701), mouse +0x55c
+/// (OnMouseMove, 0x415a90), typing +0x5d6 / pretype +0x60b / gamekey +0x61a (no
 /// shortcuts while typing). Data: the key a text field took at 0x71d7f0, DDBLTFX at
 /// 0x71d800, our surface at 0x71d900, the window position and fill rect at
-/// 0x71d920-0x71d940, DDSURFACEDESC at 0x71d980.
+/// 0x71d920-0x71d940, the borderless flag at 0x71d944 (window size at 0x71d948),
+/// DDSURFACEDESC at 0x71d980.
 pub const MENU_VA: u32 = 0x71d000;
 pub const MENU_HEX: &str = include_str!("../asm/menu.hex");
 
@@ -372,17 +382,17 @@ pub struct MenuHook {
 
 pub const MENU_HOOKS: [MenuHook; 8] = [
     MenuHook { va: 0x4117a0, to: 0x0, op: 0xe9, orig: "a1b0276e00", what: "menú principal: el modo 800x600 pasa a la resolución elegida (FUN_004117a0)" },
-    MenuHook { va: 0x40d6e1, to: 0x204, op: 0xe8, orig: "e85a230000", what: "menú principal: la imagen de 800x600 se amplía y centra en pantalla (0x40d6e1)" },
-    MenuHook { va: 0x415a90, to: 0x4b8, op: 0xe9, orig: "a1d0276e00", what: "menú principal: el ratón se traduce al menú ampliado (OnMouseMove)" },
+    MenuHook { va: 0x40d6e1, to: 0x2a8, op: 0xe8, orig: "e85a230000", what: "menú principal: la imagen de 800x600 se amplía y centra en pantalla (0x40d6e1)" },
+    MenuHook { va: 0x415a90, to: 0x55c, op: 0xe9, orig: "a1d0276e00", what: "menú principal: el ratón se traduce al menú ampliado (OnMouseMove)" },
     // The "please wait" picture shown while a game loads or starts (mplayer.ini ANIM52,
     // images/background/ladescreen.jpg) is drawn and shown at once, outside the frame
     // loop, with its own offscreen -> back buffer copy: FUN_0045b600 and FUN_00459100.
-    MenuHook { va: 0x45b695, to: 0x204, op: 0xe8, orig: "e8a643fbff", what: "pantalla de carga: se amplía y centra igual que el menú (0x45b695)" },
-    MenuHook { va: 0x459701, to: 0x204, op: 0xe8, orig: "e83a63fbff", what: "pantalla de espera: se amplía y centra igual que el menú (0x459701)" },
+    MenuHook { va: 0x45b695, to: 0x2a8, op: 0xe8, orig: "e8a643fbff", what: "pantalla de carga: se amplía y centra igual que el menú (0x45b695)" },
+    MenuHook { va: 0x459701, to: 0x2a8, op: 0xe8, orig: "e83a63fbff", what: "pantalla de espera: se amplía y centra igual que el menú (0x459701)" },
     // Typing in a text field doesn't fire shortcuts: typing / pretype / gamekey.
-    MenuHook { va: 0x415cb0, to: 0x532, op: 0xe9, orig: "81ec040100", what: "al escribir en un campo de texto, el espacio, la letra o el número no cuenta como atajo (FUN_00415cb0)" },
-    MenuHook { va: 0x44b395, to: 0x567, op: 0xe8, orig: "e886fefbff", what: "pantalla de juego: se anota si un campo de texto se queda la tecla (0x44b395)" },
-    MenuHook { va: 0x44b39a, to: 0x576, op: 0xe9, orig: "83fe1b7526", what: "pantalla de juego: no trata como atajo la tecla escrita en un campo de texto (0x44b39a)" },
+    MenuHook { va: 0x415cb0, to: 0x5d6, op: 0xe9, orig: "81ec040100", what: "al escribir en un campo de texto, el espacio, la letra o el número no cuenta como atajo (FUN_00415cb0)" },
+    MenuHook { va: 0x44b395, to: 0x60b, op: 0xe8, orig: "e886fefbff", what: "pantalla de juego: se anota si un campo de texto se queda la tecla (0x44b395)" },
+    MenuHook { va: 0x44b39a, to: 0x61a, op: 0xe9, orig: "83fe1b7526", what: "pantalla de juego: no trata como atajo la tecla escrita en un campo de texto (0x44b39a)" },
 ];
 pub const RSRC_GROW: u32 = 0x1000;
 pub const FILE_SIZE_113: usize = 0x2d4000;
@@ -654,6 +664,10 @@ pub fn patch_exe(src: &[u8], entries: &[Res], extras: Extras) -> Result<Patched,
     } else {
         changes.push("vídeos de inicio: se dejan como en el original (elegido así)".into());
     }
+    if extras.borderless {
+        put(&mut d, BORDERLESS_VA, &1u32.to_le_bytes());
+        changes.push("modo ventana sin bordes: sin título ni borde, centrada".into());
+    }
     if extras.windowed {
         for p in &WINDOWED_PATCHES {
             put(&mut d, p.va, &hex(p.new));
@@ -738,7 +752,8 @@ pub fn verify_exe(d: &[u8], entries: &[Res], extras: Extras) -> Verified {
         && M_KEY_PATCHES.iter().all(|p| bytes_at(d, p.va, p.new.len() / 2) == hex(p.new).as_slice());
     // a feature left out keeps the game's own bytes
     let extras_ok = (if extras.skip_intro { out.extras.skip_intro } else { clean_of(d, &SKIP_INTRO_PATCHES) })
-        && (if extras.windowed { out.extras.windowed } else { clean_of(d, &WINDOWED_PATCHES) });
+        && (if extras.windowed { out.extras.windowed } else { clean_of(d, &WINDOWED_PATCHES) })
+        && out.extras.borderless == (extras.windowed && extras.borderless);
     out.ok = cave_ok
         && menu_ok
         && keys_ok
@@ -1708,7 +1723,14 @@ pub fn install(game_dir: &Path, entries: &[Res], extras: Extras) -> Outcome {
     }
     log.push(format!("✓ Instalado: el menú del juego tendrá {} resoluciones ({}).", v.count, v.labels.join(", ")));
     log.push(format!("✓ Saltar los vídeos de inicio: {}.", if extras.skip_intro { "sí" } else { "no" }));
-    log.push(format!("✓ Modo ventana: {}.", if extras.windowed { "sí" } else { "no" }));
+    log.push(format!(
+        "✓ Pantalla: {}.",
+        match (extras.windowed, extras.borderless) {
+            (false, _) => "completa",
+            (true, false) => "ventana",
+            (true, true) => "ventana sin bordes",
+        }
+    ));
     let keys: Vec<String> = SHORTCUTS
         .iter()
         .enumerate()
@@ -1774,10 +1796,13 @@ mod tests {
         let entries = [Res { w: 800, h: 600 }, Res { w: 1920, h: 1080 }, Res { w: 2560, h: 1440 }];
         // Pause → P, F5 → F9, F12 → N, M → K; the rest as in the game
         let moved: Keys = [b'P', 0x78, 0x75, 0x76, b'N', b'K'];
-        for (skip_intro, windowed, keys) in
-            [(true, false, DEFAULT_KEYS), (false, true, DEFAULT_KEYS), (true, true, moved), (false, false, moved)]
-        {
-            let extras = Extras { skip_intro, windowed, keys };
+        for (skip_intro, windowed, borderless, keys) in [
+            (true, false, false, DEFAULT_KEYS),
+            (false, true, false, DEFAULT_KEYS),
+            (true, true, true, moved),
+            (false, false, false, moved),
+        ] {
+            let extras = Extras { skip_intro, windowed, borderless, keys };
             let p = patch_exe(&src, &entries, extras).expect("patch");
             let v = verify_exe(&p.data, &entries, extras);
             assert!(v.ok);

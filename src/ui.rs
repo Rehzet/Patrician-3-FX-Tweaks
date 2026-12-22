@@ -340,6 +340,7 @@ impl App {
         }
         if !self.windowed_touched {
             self.extras.windowed = got.windowed;
+            self.extras.borderless = got.borderless;
         }
         if !self.keys_touched {
             self.extras.keys = got.keys;
@@ -525,11 +526,12 @@ impl App {
             ),
         }
         if self.extras.windowed && self.modes.is_some() {
-            Self::label(ui, "En modo ventana, las que no caben en tu pantalla salen apagadas.");
+            Self::label(ui, "En ventana, las que no caben en tu pantalla salen apagadas: más abajo, en «Pantalla», se explica por qué.");
         }
         let mut changed = false;
         let modes = self.modes.clone();
         let windowed = self.extras.windowed;
+        let borderless = self.extras.borderless;
         Self::panel(pal().log_bg).inner_margin(Margin::same(6)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ScrollArea::vertical().id_salt("lista").max_height(130.0).show(ui, |ui| {
@@ -537,15 +539,17 @@ impl App {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
                     for (v, sel) in self.items.iter_mut() {
-                        let ok = display::usable(&modes, *v, windowed);
+                        let ok = display::usable(&modes, *v, windowed, borderless);
                         let mut text = RichText::new(format!("{} x {}", v.w, v.h));
                         if !ok {
                             text = text.color(pal().dim);
                         }
                         let mut resp = ui.add_sized([RES_BUTTON_W, 22.0], egui::Button::selectable(*sel, text));
                         if !ok {
-                            resp = resp.on_hover_text(if windowed {
-                                "No cabe en tu pantalla como ventana: el juego se quedaría bloqueado al cargar."
+                            resp = resp.on_hover_text(if windowed && !borderless {
+                                "Con la barra de título y el borde, esta ventana sería más grande que tu pantalla y el juego se quedaría bloqueado al cargar. Con «Ventana sin bordes» sí cabe si es del tamaño de tu pantalla."
+                            } else if windowed {
+                                "Es más grande que tu pantalla: el juego se quedaría bloqueado al cargar."
                             } else {
                                 "Tu pantalla no admite esta resolución: si la eliges en el juego, puede cerrarse."
                             });
@@ -587,20 +591,53 @@ impl App {
         {
             self.intro_touched = true;
         }
-        if ui.checkbox(&mut self.extras.windowed, RichText::new("Modo ventana").color(pal().text)).changed() {
+        self.drawn_extras = true;
+
+        Self::heading(ui, "Pantalla");
+        let before = (self.extras.windowed, self.extras.borderless);
+        let mut mode = before;
+        ui.horizontal(|ui| {
+            ui.radio_value(&mut mode, (false, false), RichText::new("Pantalla completa").color(pal().text));
+            ui.radio_value(&mut mode, (true, false), RichText::new("Ventana").color(pal().text));
+            ui.radio_value(&mut mode, (true, true), RichText::new("Ventana sin bordes").color(pal().text));
+        });
+        if mode != before {
+            (self.extras.windowed, self.extras.borderless) = mode;
             self.windowed_touched = true;
-            if self.extras.windowed {
+            if mode.0 {
                 // a window bigger than the screen hangs the game: untick those
                 let modes = self.modes.clone();
                 for (v, s) in &mut self.items {
-                    if !display::fits_window(&modes, *v) {
+                    if !display::fits_window(&modes, *v, mode.1) {
                         *s = false;
                     }
                 }
                 self.list_changed();
             }
         }
-        self.drawn_extras = true;
+        let screen = display::screen_size(&self.modes).map(|s| format!("{} x {}", s.w, s.h));
+        match (self.extras.windowed, self.extras.borderless, &screen) {
+            (false, _, _) => Self::label(ui, "El juego cambia la pantalla a la resolución elegida."),
+            (true, false, Some(s)) => Self::label(
+                ui,
+                &format!(
+                    "El juego va en una ventana con barra de título y borde. Todo eso tiene que caber en tu pantalla ({}), así que solo se pueden elegir resoluciones algo más pequeñas: una ventana más grande que la pantalla deja el juego bloqueado al cargar. Para jugar al tamaño de tu pantalla, elige «Ventana sin bordes».",
+                    s
+                ),
+            ),
+            (true, false, None) => Self::label(
+                ui,
+                "El juego va en una ventana con barra de título y borde. Elige una resolución algo más pequeña que tu pantalla: una ventana más grande deja el juego bloqueado al cargar.",
+            ),
+            (true, true, Some(s)) => Self::label(
+                ui,
+                &format!("El juego va en una ventana sin título ni borde, centrada. Puede ser tan grande como tu pantalla ({}), pero no más.", s),
+            ),
+            (true, true, None) => Self::label(
+                ui,
+                "El juego va en una ventana sin título ni borde, centrada. Puede ser tan grande como tu pantalla, pero no más.",
+            ),
+        }
 
         Self::heading(ui, "Atajos de teclado");
         let choices = patcher::key_choices();
@@ -647,7 +684,7 @@ impl App {
             bad = patcher::validate_keys(&self.extras.keys);
         }
         if bad.is_empty() && self.extras.windowed {
-            let big = display::too_big_for_window(&self.modes, &self.entries);
+            let big = display::too_big_for_window(&self.modes, &self.entries, self.extras.borderless);
             if !big.is_empty() {
                 bad = format!("En modo ventana no cabe: {}", big.join(", "));
             }
@@ -819,6 +856,7 @@ impl App {
             // and with other keys: Pause on P, F12's map on N
             self.extras.skip_intro = false;
             self.extras.windowed = true;
+            self.extras.borderless = true;
             self.extras.keys[patcher::PAUSE] = b'P';
             self.extras.keys[patcher::F12] = b'N';
             // and without 3440 x 1440: its map goes away
@@ -834,10 +872,11 @@ impl App {
             let v2 = patcher::verify_exe(&exe2, &self.entries, self.extras);
             let got2 = patcher::installed_extras(&exe2);
             let without_intro = r2.ok && v2.ok && !got2.skip_intro;
-            let windowed = r2.ok && v2.ok && got2.windowed && !v.extras.windowed;
+            let windowed = r2.ok && v2.ok && got2.windowed && got2.borderless && !v.extras.windowed && !v.extras.borderless;
             let keys_moved = r2.ok && v2.ok && got2.keys[patcher::PAUSE] == b'P' && got2.keys[patcher::F12] == b'N';
             self.extras.skip_intro = true;
             self.extras.windowed = false;
+            self.extras.borderless = false;
             self.extras.keys = patcher::DEFAULT_KEYS;
             self.entries = all_entries;
             let rr = self.restore();
@@ -848,7 +887,7 @@ impl App {
                 && !patcher::is_installed(&t);
             ok = installed && v.extras.skip_intro && without_intro && windowed && keys_moved && map_dropped && restored;
             detail = format!(
-                "instalado con copia de seguridad ({} archivos en la lista, exe original guardado: {}), {} entradas en el menú, sin vídeos de inicio {}; reinstalado con vídeos: {}, en ventana: {}, atajos Pausa → P y F12 → N: {}, sin 3440 x 1440 y su mapa borrado: {}; restaurado: exe original {}, archivos añadidos borrados {}",
+                "instalado con copia de seguridad ({} archivos en la lista, exe original guardado: {}), {} entradas en el menú, sin vídeos de inicio {}; reinstalado con vídeos: {}, en ventana sin bordes: {}, atajos Pausa → P y F12 → N: {}, sin 3440 x 1440 y su mapa borrado: {}; restaurado: exe original {}, archivos añadidos borrados {}",
                 m.len(),
                 backup_exe == original_exe,
                 v.count,

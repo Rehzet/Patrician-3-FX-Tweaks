@@ -152,6 +152,69 @@ pub const WINDOWED_PATCHES: [Small; 1] = [
     Small { va: 0x48a09c, orig: "893580266e00", new: "891d80266e00", what: "modo ventana: el juego no cambia el modo de la pantalla (0x48a09c)" },
 ];
 
+/// Frame rate limit, chosen in the game's Options. FUN_00411c60 (once per frame) sleeps
+/// until 20 ms have passed since the last frame ("cmp ecx,0x14" at 0x411c89 and
+/// "add eax,0x14" at 0x411c90 for the sleep), so the game never goes over 50 frames a
+/// second; otherwise it sleeps 1 ms (0x411ca6). Movement goes by the time between frames
+/// (0x6e27e4), not by frames. fpswait (asm/menu.S, hooked at 0x411c85) waits for the
+/// frame time of the rate chosen in the Options instead: the colour depth row, whose
+/// index ([options + 0x164], FARBTIEFE in P2.CFG) picks FPS_CHOICES; the game always
+/// uses 32-bit colour (DEPTH_PATCHES).
+/// In stored order: index 0 is the game's own 50 (FARBTIEFE's default); 30 is stored
+/// last and shown first (asm/menu.S dnext/dprev/arrows2 follow FPS_SHOWN).
+pub const FPS_CHOICES: [(u8, &str); 11] = [
+    (20, "50"), (16, "60"), (13, "75"), (11, "90"), (10, "100"), (8, "120"), (7, "144"), (6, "165"), (4, "240"),
+    (0, "Sin l\u{ed}mite"), (33, "30"),
+];
+/// The order the Options show them in (stored indices).
+pub const FPS_SHOWN: [usize; 11] = [10, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+/// The rates as the Options show them: "30, 50, … 240 y sin límite".
+pub fn fps_list_text() -> String {
+    let names: Vec<String> = FPS_SHOWN.iter().map(|&i| FPS_CHOICES[i].1.to_lowercase()).collect();
+    let (last, rest) = names.split_last().expect("rates");
+    format!("{} y {}", rest.join(", "), last)
+}
+/// in the mod's area: shortest frame in ms per index, the texts and their pointers
+pub const FPSMS_VA: u32 = 0x71ce40;
+pub const FPSSTR_VA: u32 = 0x71cdb0;
+pub const FPSPTR_VA: u32 = 0x71cd80;
+/// the old byte patches of 0x411c8b / 0x411c92 (tool option, never released): kept in
+/// UNPATCH_REGIONS so such a program can still be rebuilt
+
+/// The in-game table, as the program carries it.
+pub fn fps_table() -> Vec<u8> {
+    let mut t = Vec::new();
+    for (_, name) in FPS_CHOICES.iter() {
+        let mut b: Vec<u8> = name.chars().map(|c| c as u32 as u8).collect(); // Latin-1 = the game's code page here
+        b.resize(LABEL_ROOM, 0);
+        t.extend(b);
+    }
+    t
+}
+
+/// Whether a program carries the frame rate choice in the Options.
+pub fn fps_in_options(d: &[u8]) -> bool {
+    d.len() > FILE_SIZE_113
+        && DEPTH_PATCHES.iter().all(|p| bytes_at(d, p.va, p.new.len() / 2) == hex(p.new).as_slice())
+        && bytes_at(d, FPSSTR_VA, FPS_CHOICES.len() * LABEL_ROOM) == fps_table().as_slice()
+        && bytes_at(d, FPSMS_VA, FPS_CHOICES.len()) == FPS_CHOICES.iter().map(|c| c.0).collect::<Vec<u8>>().as_slice()
+}
+
+/// Colour depth row → frame rate: the row's texts and title, its + and - (MENU_HOOKS),
+/// and 32-bit colour wherever the game turned the row's index into 16 or 32 bits
+/// (game start 0x453d9e, Options OK 0x486a28, 0x48aa43, saved settings 0x44a7b3,
+/// 0x4599c1).
+pub const DEPTH_PATCHES: [Small; 7] = [
+    Small { va: 0x485ab6, orig: "8b148d30026a00", new: "8b148d80cd7100", what: "Opciones: la fila de profundidad de color muestra los fotogramas por segundo (0x485ab6)" },
+    Small { va: 0x6a00e8, orig: "50726f66756e646964616420646520636f6c6f72000000", new: "466f746f6772616d617320706f7220736567756e646f00", what: "Opciones: «Profundidad de color» pasa a ser «Fotogramas por segundo»" },
+    Small { va: 0x44a7b3, orig: "84c9", new: "eb0d", what: "siempre 32 bits de color (configuración guardada, 0x44a7b3)" },
+    Small { va: 0x453d9e, orig: "3bfb", new: "eb11", what: "siempre 32 bits de color (al empezar o cargar partida, 0x453d9e)" },
+    Small { va: 0x4599c1, orig: "10", new: "20", what: "siempre 32 bits de color (0x4599c1)" },
+    Small { va: 0x486a28, orig: "85f6", new: "eb11", what: "siempre 32 bits de color (al pulsar OK en Opciones, 0x486a28)" },
+    Small { va: 0x48aa43, orig: "3bf3", new: "eb11", what: "siempre 32 bits de color (0x48aa43)" },
+];
+
 // ---------------------------------------------------------------- shortcuts
 // The game keeps one byte per virtual key at 0x6E26B0 + VK (set on key down) and each
 // shortcut reads, ages and clears its own byte by absolute address. Pause is the
@@ -380,7 +443,7 @@ pub struct MenuHook {
     pub what: &'static str,
 }
 
-pub const MENU_HOOKS: [MenuHook; 8] = [
+pub const MENU_HOOKS: [MenuHook; 11] = [
     MenuHook { va: 0x4117a0, to: 0x0, op: 0xe9, orig: "a1b0276e00", what: "menú principal: el modo 800x600 pasa a la resolución elegida (FUN_004117a0)" },
     MenuHook { va: 0x40d6e1, to: 0x2a8, op: 0xe8, orig: "e85a230000", what: "menú principal: la imagen de 800x600 se amplía y centra en pantalla (0x40d6e1)" },
     MenuHook { va: 0x415a90, to: 0x55c, op: 0xe9, orig: "a1d0276e00", what: "menú principal: el ratón se traduce al menú ampliado (OnMouseMove)" },
@@ -393,6 +456,10 @@ pub const MENU_HOOKS: [MenuHook; 8] = [
     MenuHook { va: 0x415cb0, to: 0x5d6, op: 0xe9, orig: "81ec040100", what: "al escribir en un campo de texto, el espacio, la letra o el número no cuenta como atajo (FUN_00415cb0)" },
     MenuHook { va: 0x44b395, to: 0x60b, op: 0xe8, orig: "e886fefbff", what: "pantalla de juego: se anota si un campo de texto se queda la tecla (0x44b395)" },
     MenuHook { va: 0x44b39a, to: 0x61a, op: 0xe9, orig: "83fe1b7526", what: "pantalla de juego: no trata como atajo la tecla escrita en un campo de texto (0x44b39a)" },
+    // Frames per second from the Options (DEPTH_PATCHES): fpswait / dnext / dprev.
+    MenuHook { va: 0x411c85, to: 0x643, op: 0xe9, orig: "8bce2bc883", what: "fotogramas por segundo: la espera entre fotogramas sigue lo elegido en Opciones (FUN_00411c60)" },
+    MenuHook { va: 0x429920, to: 0x67f, op: 0xe9, orig: "8b41085356", what: "Opciones: + de fotogramas por segundo (FUN_00429920)" },
+    MenuHook { va: 0x429960, to: 0x69a, op: 0xe9, orig: "8b41085356", what: "Opciones: - de fotogramas por segundo (FUN_00429960)" },
 ];
 pub const RSRC_GROW: u32 = 0x1000;
 pub const FILE_SIZE_113: usize = 0x2d4000;
@@ -522,7 +589,8 @@ pub fn sha256(data: &[u8]) -> String {
 }
 
 pub fn foff(va: u32) -> Option<usize> {
-    if (0x401000..0x66b000).contains(&va) {
+    // .text, .rdata and .data: the file mirrors memory (raw = VA - 0x400000)
+    if (0x401000..RSRC_VA).contains(&va) {
         return Some((va - 0x400000) as usize);
     }
     if (RSRC_VA..RSRC_VA + 0x8000).contains(&va) {
@@ -598,6 +666,9 @@ pub fn patch_exe(src: &[u8], entries: &[Res], extras: Extras) -> Result<Patched,
         checks.push((s.va, s.orig, format!("atajo {} (0x{:x})", SHORTCUTS[s.shortcut].0, s.va)));
     }
     checks.push((RESIZE_HOOK_VA, RESIZE_HOOK_ORIG, "rama del diseño grande".to_string()));
+    for p in &DEPTH_PATCHES {
+        checks.push((p.va, p.orig, p.what.to_string()));
+    }
     for h in &MENU_HOOKS {
         checks.push((h.va, h.orig, h.what.to_string()));
     }
@@ -673,6 +744,17 @@ pub fn patch_exe(src: &[u8], entries: &[Res], extras: Extras) -> Result<Patched,
             put(&mut d, p.va, &hex(p.new));
             changes.push(p.what.to_string());
         }
+    }
+    // frame rate in the game's Options
+    for p in &DEPTH_PATCHES {
+        put(&mut d, p.va, &hex(p.new));
+        changes.push(p.what.to_string());
+    }
+    let ms: Vec<u8> = FPS_CHOICES.iter().map(|c| c.0).collect();
+    put(&mut d, FPSMS_VA, &ms);
+    put(&mut d, FPSSTR_VA, &fps_table());
+    for i in 0..FPS_CHOICES.len() as u32 {
+        put(&mut d, FPSPTR_VA + i * 4, &(FPSSTR_VA + i * LABEL_ROOM as u32).to_le_bytes());
     }
     put_keys(&mut d, &extras.keys);
     for (i, (name, vk, _)) in SHORTCUTS.iter().enumerate() {
@@ -753,10 +835,14 @@ pub fn verify_exe(d: &[u8], entries: &[Res], extras: Extras) -> Verified {
     // a feature left out keeps the game's own bytes
     let extras_ok = (if extras.skip_intro { out.extras.skip_intro } else { clean_of(d, &SKIP_INTRO_PATCHES) })
         && (if extras.windowed { out.extras.windowed } else { clean_of(d, &WINDOWED_PATCHES) })
-        && out.extras.borderless == extras.windowed;
+        && out.extras.borderless == extras.windowed
+;
+    let fps_ok = DEPTH_PATCHES.iter().all(|p| bytes_at(d, p.va, p.new.len() / 2) == hex(p.new).as_slice())
+        && bytes_at(d, FPSSTR_VA, FPS_CHOICES.len() * LABEL_ROOM) == fps_table().as_slice();
     out.ok = cave_ok
         && menu_ok
         && keys_ok
+        && fps_ok
         && extras_ok
         && sizes_ok
         && out.hooks == HOOKS.len()
@@ -1199,7 +1285,7 @@ pub fn registry_file() -> Vec<u8> {
 /// (file offset, original bytes), plus the zero tail of .rsrc. Used to rebuild the
 /// untouched 1.13 program from one that already has the mod but no backup (copied by
 /// hand); the result must match SHA_113_FX exactly or it is not used.
-pub const UNPATCH_REGIONS: [(usize, &str); 45] = [
+pub const UNPATCH_REGIONS: [(usize, &str); 57] = [
     (0x15cb0, "81ec040100"),
     (0x4b395, "e886fefbff"),
     (0x4b39a, "83fe1b7526"),
@@ -1243,6 +1329,18 @@ pub const UNPATCH_REGIONS: [(usize, &str); 45] = [
     (0x85a7c, "78026a"),
     (0x8a17c, "0f8514020000"),
     (0x8a09c, "893580266e00"),
+    (0x11c8b, "14"),
+    (0x11c92, "14"),
+    (0x11c85, "8bce2bc883"),
+    (0x29920, "8b41085356"),
+    (0x29960, "8b41085356"),
+    (0x85ab6, "8b148d30026a00"),
+    (0x2a00e8, "50726f66756e646964616420646520636f6c6f72000000"),
+    (0x4a7b3, "84c9"),
+    (0x53d9e, "3bfb"),
+    (0x599c1, "10"),
+    (0x86a28, "85f6"),
+    (0x8aa43, "3bf3"),
     (0x869e7, "85c07512c744244820030000c744244c58020000eb2b83f8017512c744244800040000c744244c00030000eb143bc37510c744244800050000c744244c00040000"),
     (0x8a9fc, "c37512c744242420030000c744242858020000eb2c83f8017512c744242400040000c744242800030000eb1583f8027510c744242400050000c744242800040000"),
 ];
@@ -1731,6 +1829,7 @@ pub fn install(game_dir: &Path, entries: &[Res], extras: Extras) -> Outcome {
             (true, true) => "ventana sin bordes",
         }
     ));
+    log.push("✓ Fotogramas por segundo: se eligen en el juego, en Opciones (antes «Profundidad de color»).".to_string());
     let keys: Vec<String> = SHORTCUTS
         .iter()
         .enumerate()
@@ -1812,7 +1911,29 @@ mod tests {
                 j[0] = h.op;
                 assert_eq!(bytes_at(&p.data, h.va, 5), j.as_slice(), "hook 0x{:x}", h.va);
             }
+            assert!(fps_in_options(&p.data));
             assert_eq!(recover_original(&p.data), src);
+        }
+    }
+
+    #[test]
+    fn frame_rate_table() {
+        // the texts fit the game's 12-byte slots, "Sin límite" in the game's code page
+        let t = fps_table();
+        assert_eq!(t.len(), FPS_CHOICES.len() * LABEL_ROOM);
+        assert_eq!(&t[9 * LABEL_ROOM..9 * LABEL_ROOM + 10], b"Sin l\xedmite");
+        assert_eq!(FPS_CHOICES[0].1, "50"); // the game's own rate stays the default
+        // the tables fit the mod's area before the menu code
+        assert!(FPSMS_VA + FPS_CHOICES.len() as u32 <= MENU_VA);
+        assert!(FPSSTR_VA + (FPS_CHOICES.len() * LABEL_ROOM) as u32 <= FPSMS_VA);
+        assert!(FPSPTR_VA + 4 * FPS_CHOICES.len() as u32 <= FPSSTR_VA);
+        // shown in rising order, every rate once
+        let shown: Vec<u32> = FPS_SHOWN.iter().map(|&i| FPS_CHOICES[i].1.parse().unwrap_or(u32::MAX)).collect();
+        assert!(shown.windows(2).all(|w| w[0] < w[1]));
+        assert_eq!(fps_list_text(), "30, 50, 60, 75, 90, 100, 120, 144, 165, 240 y sin l\u{ed}mite");
+        // the new row title takes the old one's room exactly
+        for p in &DEPTH_PATCHES {
+            assert_eq!(p.orig.len(), p.new.len(), "0x{:x}", p.va);
         }
     }
 

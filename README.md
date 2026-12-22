@@ -13,6 +13,7 @@ Qué incluye:
 - **Atajos de teclado a tu gusto:** Pausa, F5, F6, F7, F12 y M pueden ir en otra tecla.
 - **Sin vídeos de inicio:** el juego arranca directamente en el menú, sin el tráiler ni la introducción, se abra como se abra (opcional).
 - **Ventana sin bordes:** el juego va en una ventana sin título ni borde, sin cambiar el modo de la pantalla, con el menú y la partida a la resolución elegida (opcional).
+- **Fotogramas por segundo en las Opciones del juego:** el juego viene limitado a 50; en Opciones se puede elegir entre 30, 50, 60, 75, 90, 100, 120, 144, 165, 240 o sin límite. Esa fila sustituye a «Profundidad de color»: el juego usa siempre 32 bits de color.
 - **Menú principal a la resolución elegida.** Incluye Opciones, Cargar partida, la configuración de la partida y la pantalla de carga: el menú, que es de 800 x 600, se amplía sin deformarse, centrado y con bandas negras, en lugar de cambiar la pantalla a 800 x 600. Si eliges 800 x 600, el menú queda como el original.
 
 El historial de cambios está en [`CHANGELOG.md`](CHANGELOG.md).

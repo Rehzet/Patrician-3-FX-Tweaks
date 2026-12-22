@@ -11,7 +11,7 @@ queda nada de él.
 - `src/main.rs`: argumentos (`--instalar`, `--restaurar`, `--resoluciones`, `--self-test`, `--screenshot`) y arranque de la ventana.
 - `src/ui.rs`: la ventana, la autoprueba y la captura.
 - `src/display.rs`: qué resoluciones admite la pantalla (Windows: `EnumDisplaySettingsW`; Linux: `xrandr` o `/sys/class/drm`, o la lista virtual de Wine si el prefijo usa su controlador Wayland).
-- `src/patcher.rs`: todo el parcheo. Exe (`HOOKS`, `SITES`, `SMALL_PATCHES`, `MENU_HOOKS`, `M_KEY_PATCHES`, `SKIP_INTRO_PATCHES` y `WINDOWED_PATCHES`, opcionales según `Extras`, y los atajos en `KEY_SITES`), `.ini`/`.bmp`, lectura de `p2arch0_spa.cpr`, copia de seguridad (`respaldo_resoluciones/` + `manifiesto.txt`), instalación y restauración.
+- `src/patcher.rs`: todo el parcheo. Exe (`HOOKS`, `SITES`, `SMALL_PATCHES`, `MENU_HOOKS`, `M_KEY_PATCHES`, `SKIP_INTRO_PATCHES` y `WINDOWED_PATCHES`, opcionales según `Extras`; los FPS en Opciones con `DEPTH_PATCHES` y `FPS_CHOICES`, y los atajos en `KEY_SITES`), `.ini`/`.bmp`, lectura de `p2arch0_spa.cpr`, copia de seguridad (`respaldo_resoluciones/` + `manifiesto.txt`), instalación y restauración.
 - `asm/cave.S`, `asm/menu.S`: código x86 nuevo. `asm/*.hex` son sus bytes ya ensamblados; se incluyen con `include_str!`. Los `.py` son prototipos antiguos y no se usan.
 - `DOCUMENTACION_TECNICA.md`: cómo funciona el juego y qué bytes cambian (direcciones, funciones de Ghidra). Leer solo el apartado que haga falta: es largo.
 - `MECHANICS.md`: resumen de reglas y valores. `CHANGELOG.md`: historial.

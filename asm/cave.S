@@ -54,59 +54,20 @@ setdepth:
         test eax, eax
         jge 4f
         xor eax, eax
-4:      cmp eax, 1
+4:      cmp eax, 10                    /* 11 frame rates (was 16/32-bit colour) */
         jle 5f
-        mov eax, 1
+        mov eax, 10
 5:      mov [ecx+8], eax
         push ecx
         call arrows
         pop ecx
         mov eax, [ecx+8]
         ret 4
-/* arrows(): replaces FUN_00429760. Buttons at +0xc res-, +0x10 res+, +0x14 depth-, +0x18 depth+ */
+/* arrows(): replaces FUN_00429760. Now arrows2 in asm/menu.S (the frame rate row has
+   its own order); padded with nop so resize and the rest keep their addresses. */
 arrows:
-        push ebx
-        push esi
-        push edi
-        mov esi, ecx
-        xor ebx, ebx            /* bit0 res-, bit1 res+, bit2 d-, bit3 d+ */
-        mov eax, [esi+4]
-        test eax, eax
-        jle 6f
-        or ebx, 1
-6:      mov edx, [NADDR]
-        dec edx
-        cmp eax, edx
-        jge 7f
-        or ebx, 2
-7:      mov eax, [esi+8]
-        test eax, eax
-        jle 8f
-        or ebx, 4
-8:      cmp eax, 1
-        jge 9f
-        or ebx, 8
-9:      xor edi, edi
-10:     mov ecx, [esi+0xc+edi*4]
-        test ecx, ecx
-        jz 11f
-        mov eax, ebx
-        mov edx, edi
-        push ecx
-        mov ecx, edx
-        shr eax, cl
-        pop ecx
-        and eax, 1
-        push eax
-        mov eax, [ecx]
-        call [eax+0x34]
-11:     inc edi
-        cmp edi, 4
-        jl 10b
-        pop edi
-        pop esi
-        pop ebx
-        ret
+        jmp 0x71d6b7
+        .org 0xd3, 0x90
 /* resize: jumped to from 0x4506c6 with esi = game screen. Fits the 1280 frame to the real size. */
 resize:
         pushad

@@ -125,6 +125,7 @@ pub struct App {
     drawn_restore: bool,
     drawn_extras: bool,
     drawn_keys: bool,
+    drawn_fps: bool,
     drawn_log_toggle: bool,
 }
 
@@ -218,6 +219,7 @@ impl App {
             drawn_restore: false,
             drawn_extras: false,
             drawn_keys: false,
+            drawn_fps: false,
             drawn_log_toggle: false,
         };
         app.fill_list();
@@ -431,6 +433,7 @@ impl App {
         ui.label(RichText::new(s).size(19.0).family(bold()).color(pal().heading));
     }
 
+    /// the rate to show in the "Otro" field: the installed one when it isn't a preset
     fn label(ui: &mut egui::Ui, s: &str) {
         ui.add(egui::Label::new(RichText::new(s).color(pal().text)).wrap());
     }
@@ -628,6 +631,15 @@ impl App {
                 "El juego va en una ventana sin título ni borde, centrada, sin cambiar la pantalla. Elige una resolución que no sea más grande que tu pantalla: con una ventana mayor, el juego se queda parado en la pantalla de carga.",
             ),
         }
+
+        Self::label(
+            ui,
+            &format!(
+                "Los fotogramas por segundo se eligen en el juego: en Opciones, la fila «Fotogramas por segundo» (antes «Profundidad de color»), con {}. Por defecto, 50, como el juego.",
+                patcher::fps_list_text()
+            ),
+        );
+        self.drawn_fps = true;
 
         Self::heading(ui, "Atajos de teclado");
         let choices = patcher::key_choices();
@@ -863,6 +875,7 @@ impl App {
             let got2 = patcher::installed_extras(&exe2);
             let without_intro = r2.ok && v2.ok && !got2.skip_intro;
             let windowed = r2.ok && v2.ok && got2.windowed && got2.borderless && !v.extras.windowed && !v.extras.borderless;
+            let fps75 = r2.ok && v2.ok && patcher::fps_in_options(&exe2);
             let keys_moved = r2.ok && v2.ok && got2.keys[patcher::PAUSE] == b'P' && got2.keys[patcher::F12] == b'N';
             self.extras.skip_intro = true;
             self.extras.windowed = false;
@@ -875,15 +888,16 @@ impl App {
                 && back == original_exe
                 && !t.join("images").join("Vollansichtskarte_3440x1440.bmp").exists()
                 && !patcher::is_installed(&t);
-            ok = installed && v.extras.skip_intro && without_intro && windowed && keys_moved && map_dropped && restored;
+            ok = installed && v.extras.skip_intro && without_intro && windowed && fps75 && keys_moved && map_dropped && restored;
             detail = format!(
-                "instalado con copia de seguridad ({} archivos en la lista, exe original guardado: {}), {} entradas en el menú, sin vídeos de inicio {}; reinstalado con vídeos: {}, en ventana sin bordes: {}, atajos Pausa → P y F12 → N: {}, sin 3440 x 1440 y su mapa borrado: {}; restaurado: exe original {}, archivos añadidos borrados {}",
+                "instalado con copia de seguridad ({} archivos en la lista, exe original guardado: {}), {} entradas en el menú, sin vídeos de inicio {}; reinstalado con vídeos: {}, en ventana sin bordes: {}, FPS en Opciones: {}, atajos Pausa → P y F12 → N: {}, sin 3440 x 1440 y su mapa borrado: {}; restaurado: exe original {}, archivos añadidos borrados {}",
                 m.len(),
                 backup_exe == original_exe,
                 v.count,
                 v.extras.skip_intro,
                 without_intro,
                 windowed,
+                fps75,
                 keys_moved,
                 map_dropped,
                 back == original_exe,
@@ -892,7 +906,7 @@ impl App {
         }
         steps.push(serde_json::json!({"step": "act", "passed": ok, "detail": detail}));
 
-        let hud_ok = self.drawn_log_toggle && self.drawn_extras && self.drawn_keys && self.drawn_warning && self.drawn_install && self.drawn_restore;
+        let hud_ok = self.drawn_log_toggle && self.drawn_extras && self.drawn_keys && self.drawn_fps && self.drawn_warning && self.drawn_install && self.drawn_restore;
         steps.push(serde_json::json!({
             "step": "hud",
             "passed": hud_ok,

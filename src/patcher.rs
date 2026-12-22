@@ -153,11 +153,14 @@ pub const WINDOWED_PATCHES: [Small; 1] = [
 ];
 
 /// Frame rate limit: FUN_00411c60 (once per frame) sleeps until 20 ms have passed since
-/// the last frame ("cmp ecx,0x14" at 0x411c89), so the game never goes over 50 frames a
-/// second; otherwise it sleeps 1 ms (0x411ca6). Movement (scrolling, animations) goes by
+/// the last frame ("cmp ecx,0x14" at 0x411c89, then Sleep(last - now + 0x14) with the
+/// 20 again at 0x411c90), so the game never goes over 50 frames a second; otherwise it
+/// sleeps 1 ms (0x411ca6). Movement (scrolling, animations) goes by
 /// the time between frames (0x6e27e4), not by frames. The byte is the shortest frame in
 /// ms: 20 = 50 FPS (the game's), 16 = 60, 10 = 100, 7 = 144, 0 = no limit (1 ms rest).
 pub const FPS_VA: u32 = 0x411c8b;
+/// the same 20 ms in the sleep length ("add eax,0x14")
+pub const FPS_SLEEP_VA: u32 = 0x411c92;
 pub const FPS_ORIG: u8 = 0x14;
 pub const FPS_CHOICES: [(u8, &str); 5] = [(20, "50"), (16, "60"), (10, "100"), (7, "144"), (0, "Sin límite")];
 
@@ -616,6 +619,7 @@ pub fn patch_exe(src: &[u8], entries: &[Res], extras: Extras) -> Result<Patched,
     }
     checks.push((RESIZE_HOOK_VA, RESIZE_HOOK_ORIG, "rama del diseño grande".to_string()));
     checks.push((FPS_VA, "14", "límite de 50 fotogramas por segundo (0x411c8b)".to_string()));
+    checks.push((FPS_SLEEP_VA, "14", "espera del límite de fotogramas (0x411c92)".to_string()));
     for h in &MENU_HOOKS {
         checks.push((h.va, h.orig, h.what.to_string()));
     }
@@ -693,6 +697,7 @@ pub fn patch_exe(src: &[u8], entries: &[Res], extras: Extras) -> Result<Patched,
         }
     }
     put(&mut d, FPS_VA, &[extras.frame_ms]);
+    put(&mut d, FPS_SLEEP_VA, &[extras.frame_ms]);
     if extras.frame_ms != FPS_ORIG {
         changes.push(format!("límite de fotogramas por segundo: {} (0x411c8b)", fps_name(extras.frame_ms)));
     }
@@ -776,7 +781,8 @@ pub fn verify_exe(d: &[u8], entries: &[Res], extras: Extras) -> Verified {
     let extras_ok = (if extras.skip_intro { out.extras.skip_intro } else { clean_of(d, &SKIP_INTRO_PATCHES) })
         && (if extras.windowed { out.extras.windowed } else { clean_of(d, &WINDOWED_PATCHES) })
         && out.extras.borderless == extras.windowed
-        && out.extras.frame_ms == extras.frame_ms;
+        && out.extras.frame_ms == extras.frame_ms
+        && bytes_at(d, FPS_SLEEP_VA, 1)[0] == extras.frame_ms;
     out.ok = cave_ok
         && menu_ok
         && keys_ok
@@ -1222,7 +1228,7 @@ pub fn registry_file() -> Vec<u8> {
 /// (file offset, original bytes), plus the zero tail of .rsrc. Used to rebuild the
 /// untouched 1.13 program from one that already has the mod but no backup (copied by
 /// hand); the result must match SHA_113_FX exactly or it is not used.
-pub const UNPATCH_REGIONS: [(usize, &str); 46] = [
+pub const UNPATCH_REGIONS: [(usize, &str); 47] = [
     (0x15cb0, "81ec040100"),
     (0x4b395, "e886fefbff"),
     (0x4b39a, "83fe1b7526"),
@@ -1267,6 +1273,7 @@ pub const UNPATCH_REGIONS: [(usize, &str); 46] = [
     (0x8a17c, "0f8514020000"),
     (0x8a09c, "893580266e00"),
     (0x11c8b, "14"),
+    (0x11c92, "14"),
     (0x869e7, "85c07512c744244820030000c744244c58020000eb2b83f8017512c744244800040000c744244c00030000eb143bc37510c744244800050000c744244c00040000"),
     (0x8a9fc, "c37512c744242420030000c744242858020000eb2c83f8017512c744242400040000c744242800030000eb1583f8027510c744242400050000c744242800040000"),
 ];

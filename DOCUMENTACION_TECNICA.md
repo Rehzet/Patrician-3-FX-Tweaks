@@ -874,9 +874,9 @@ Issue #34.
 
 - **Cómo limita el juego.** `FUN_00411c60` se llama una vez por fotograma (desde `FUN_0040d110`, en el bucle de 0x40B760):
   - suma 1 al contador de fotogramas (`0x6E27DC`, que no se usa para nada más);
-  - mira el tiempo (`timeGetTime` menos el tiempo en pausa, `0x6E27EC`) y, si han pasado menos de 20 ms desde el fotograma anterior (`cmp ecx,0x14` en 0x411C89), duerme lo que falta; si no, duerme 1 ms (0x411CA6);
+  - mira el tiempo (`timeGetTime` menos el tiempo en pausa, `0x6E27EC`) y, si han pasado menos de 20 ms desde el fotograma anterior (`cmp ecx,0x14` en 0x411C89), duerme lo que falta (`Sleep(anterior − ahora + 0x14)`, con el 20 otra vez en 0x411C90); si no, duerme 1 ms (0x411CA6);
   - guarda lo que ha durado el fotograma (`0x6E27E4`) y lo suma al reloj del juego (`0x6E27E8`).
   Así el juego nunca pasa de 50 fotogramas por segundo.
 - **El movimiento va por tiempo.** El desplazamiento del mapa (0x425520…) y el resto usan la duración del fotograma (`0x6E27E4`), no el número de fotogramas: con más fotogramas, el juego no debería ir más rápido.
-- **El cambio** (`FPS_VA`, `Extras.frame_ms`): el byte de 0x411C8B es el fotograma más corto en ms. 20 = 50 FPS (el del juego), 16 = 60, 10 = 100, 7 = 144 y 0 = sin límite (queda el descanso de 1 ms por fotograma).
+- **El cambio** (`FPS_VA` y `FPS_SLEEP_VA`, `Extras.frame_ms`): los bytes de 0x411C8B y 0x411C92 son el fotograma más corto en ms. Hay que cambiar los dos: con solo el primero, el juego seguía durmiendo hasta los 20 ms y se quedaba en 50 FPS (lo vio la persona con `GALLIUM_HUD=fps`). 20 = 50 FPS (el del juego), 16 = 60, 10 = 100, 7 = 144 y 0 = sin límite (queda el descanso de 1 ms por fotograma).
 - **Sin probar en el juego.**

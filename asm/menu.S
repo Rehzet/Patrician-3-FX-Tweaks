@@ -515,10 +515,15 @@ gamekey:
 /* Frames per second, chosen in the game's Options: the colour depth row (0x485ab6, its
    index at [options + 0x164], saved as FARBTIEFE in P2.CFG) now picks the frame rate;
    the game always uses 32-bit colour. FPSMS holds the shortest frame in ms for each
-   index (written by the tool): 20 (the game's 50), 16, 10, 7, 0 (no limit). */
+   index (written by the tool). Index 0 is the game's own 50 (FARBTIEFE's default), so
+   the rates are stored as 50, 60, 75, 90, 100, 120, 144, 165, 240, no limit, 30: the
+   30 comes last to keep 0 = 50, and + and - follow the shown order 30, 50 ... no limit
+   (FPSLAST = no limit, FPSLOW = 30). */
         .set OPTIONS_OBJ, 0x6f34d8      /* -> the Options screen */
-        .set FPSMS,   0x71cde0          /* 5 bytes */
-        .set SETDEPTH, 0x71c8d7         /* cave.S setdepth(d), thiscall, ret 4 */
+        .set FPSMS,   0x71ce40          /* 11 bytes */
+        .set FPSLAST, 9
+        .set FPSLOW,  10
+        .set SETDEPTH, 0x71c8d7         /* cave.S setdepth(d): clamps 0..10, calls arrows */
 
 /* fpswait: replaces "mov ecx,esi; sub ecx,eax; cmp ecx,0x14; jae; sub eax,esi;
    add eax,0x14; push eax" at 0x411c85 (FUN_00411c60, once per frame; eax = last frame,
@@ -528,7 +533,7 @@ fpswait:
         test edx, edx
         jz 1f
         mov edx, [edx+0x164]
-        cmp edx, 4
+        cmp edx, FPSLOW
         ja 1f
         movzx edx, byte ptr [FPSMS+edx]
         jmp 2f
@@ -549,17 +554,75 @@ fpswait:
    FUN_00429960, which only knew 16 and 32 bits and asked the registry. */
 dnext:
         mov eax, [ecx+8]
+        cmp eax, FPSLOW
+        jne 1f
+        xor eax, eax                    /* 30 -> 50 */
+        jmp 2f
+1:      cmp eax, FPSLAST
+        jae 2f                          /* no limit stays */
         inc eax
-        push eax
+2:      push eax
         mov eax, SETDEPTH
         call eax
         ret
 dprev:
         mov eax, [ecx+8]
+        test eax, eax
+        jnz 1f
+        mov eax, FPSLOW                 /* 50 -> 30 */
+        jmp 2f
+1:      cmp eax, FPSLOW
+        jae 2f                          /* 30 stays */
         dec eax
-        push eax
+2:      push eax
         mov eax, SETDEPTH
         call eax
+        ret
+
+/* arrows2: replaces cave.S arrows (FUN_00429760, the modes object in ecx): turns the
+   resolution buttons (+0xc -, +0x10 +) and the frame rate ones (+0x14 -, +0x18 +) on
+   or off, with vfunc 0x34. */
+arrows2:
+        push ebx
+        push esi
+        push edi
+        mov esi, ecx
+        xor ebx, ebx                    /* bit0 res-, bit1 res+, bit2 fps-, bit3 fps+ */
+        mov eax, [esi+4]
+        test eax, eax
+        jle 1f
+        or ebx, 1
+1:      mov edx, [NADDR]
+        dec edx
+        cmp eax, edx
+        jge 2f
+        or ebx, 2
+2:      mov eax, [esi+8]
+        cmp eax, FPSLOW
+        je 3f
+        or ebx, 4
+3:      cmp eax, FPSLAST
+        je 4f
+        or ebx, 8
+4:      xor edi, edi
+5:      mov ecx, [esi+0xc+edi*4]
+        test ecx, ecx
+        jz 6f
+        mov eax, ebx
+        push ecx
+        mov ecx, edi
+        shr eax, cl
+        pop ecx
+        and eax, 1
+        push eax
+        mov eax, [ecx]
+        call [eax+0x34]
+6:      inc edi
+        cmp edi, 4
+        jl 5b
+        pop edi
+        pop esi
+        pop ebx
         ret
 
 cave_end:

@@ -160,10 +160,24 @@ pub const WINDOWED_PATCHES: [Small; 1] = [
 /// frame time of the rate chosen in the Options instead: the colour depth row, whose
 /// index ([options + 0x164], FARBTIEFE in P2.CFG) picks FPS_CHOICES; the game always
 /// uses 32-bit colour (DEPTH_PATCHES).
-pub const FPS_CHOICES: [(u8, &str); 5] = [(20, "50"), (16, "60"), (10, "100"), (7, "144"), (0, "Sin l\u{ed}mite")];
+/// In stored order: index 0 is the game's own 50 (FARBTIEFE's default); 30 is stored
+/// last and shown first (asm/menu.S dnext/dprev/arrows2 follow FPS_SHOWN).
+pub const FPS_CHOICES: [(u8, &str); 11] = [
+    (20, "50"), (16, "60"), (13, "75"), (11, "90"), (10, "100"), (8, "120"), (7, "144"), (6, "165"), (4, "240"),
+    (0, "Sin l\u{ed}mite"), (33, "30"),
+];
+/// The order the Options show them in (stored indices).
+pub const FPS_SHOWN: [usize; 11] = [10, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+/// The rates as the Options show them: "30, 50, … 240 y sin límite".
+pub fn fps_list_text() -> String {
+    let names: Vec<String> = FPS_SHOWN.iter().map(|&i| FPS_CHOICES[i].1.to_lowercase()).collect();
+    let (last, rest) = names.split_last().expect("rates");
+    format!("{} y {}", rest.join(", "), last)
+}
 /// in the mod's area: shortest frame in ms per index, the texts and their pointers
-pub const FPSMS_VA: u32 = 0x71cde0;
-pub const FPSSTR_VA: u32 = 0x71cda0;
+pub const FPSMS_VA: u32 = 0x71ce40;
+pub const FPSSTR_VA: u32 = 0x71cdb0;
 pub const FPSPTR_VA: u32 = 0x71cd80;
 /// the old byte patches of 0x411c8b / 0x411c92 (tool option, never released): kept in
 /// UNPATCH_REGIONS so such a program can still be rebuilt
@@ -445,7 +459,7 @@ pub const MENU_HOOKS: [MenuHook; 11] = [
     // Frames per second from the Options (DEPTH_PATCHES): fpswait / dnext / dprev.
     MenuHook { va: 0x411c85, to: 0x643, op: 0xe9, orig: "8bce2bc883", what: "fotogramas por segundo: la espera entre fotogramas sigue lo elegido en Opciones (FUN_00411c60)" },
     MenuHook { va: 0x429920, to: 0x67f, op: 0xe9, orig: "8b41085356", what: "Opciones: + de fotogramas por segundo (FUN_00429920)" },
-    MenuHook { va: 0x429960, to: 0x68c, op: 0xe9, orig: "8b41085356", what: "Opciones: - de fotogramas por segundo (FUN_00429960)" },
+    MenuHook { va: 0x429960, to: 0x69a, op: 0xe9, orig: "8b41085356", what: "Opciones: - de fotogramas por segundo (FUN_00429960)" },
 ];
 pub const RSRC_GROW: u32 = 0x1000;
 pub const FILE_SIZE_113: usize = 0x2d4000;
@@ -1907,7 +1921,16 @@ mod tests {
         // the texts fit the game's 12-byte slots, "Sin límite" in the game's code page
         let t = fps_table();
         assert_eq!(t.len(), FPS_CHOICES.len() * LABEL_ROOM);
-        assert_eq!(&t[4 * LABEL_ROOM..4 * LABEL_ROOM + 10], b"Sin l\xedmite");
+        assert_eq!(&t[9 * LABEL_ROOM..9 * LABEL_ROOM + 10], b"Sin l\xedmite");
+        assert_eq!(FPS_CHOICES[0].1, "50"); // the game's own rate stays the default
+        // the tables fit the mod's area before the menu code
+        assert!(FPSMS_VA + FPS_CHOICES.len() as u32 <= MENU_VA);
+        assert!(FPSSTR_VA + (FPS_CHOICES.len() * LABEL_ROOM) as u32 <= FPSMS_VA);
+        assert!(FPSPTR_VA + 4 * FPS_CHOICES.len() as u32 <= FPSSTR_VA);
+        // shown in rising order, every rate once
+        let shown: Vec<u32> = FPS_SHOWN.iter().map(|&i| FPS_CHOICES[i].1.parse().unwrap_or(u32::MAX)).collect();
+        assert!(shown.windows(2).all(|w| w[0] < w[1]));
+        assert_eq!(fps_list_text(), "30, 50, 60, 75, 90, 100, 120, 144, 165, 240 y sin l\u{ed}mite");
         // the new row title takes the old one's room exactly
         for p in &DEPTH_PATCHES {
             assert_eq!(p.orig.len(), p.new.len(), "0x{:x}", p.va);

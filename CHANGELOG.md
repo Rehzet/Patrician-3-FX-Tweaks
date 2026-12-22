@@ -7,7 +7,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 ## [Unreleased]
 
 ### Added
-- **Fotogramas por segundo en las Opciones del juego**: el juego viene limitado a 50. En Opciones, la fila «Profundidad de color» pasa a ser «Fotogramas por segundo», con 50, 60, 100, 144 o sin límite, para que el movimiento del mapa vaya más suave. Se aplica al pulsar OK y se guarda como el resto de opciones. El juego usa siempre 32 bits de color.
+- **Fotogramas por segundo en las Opciones del juego**: el juego viene limitado a 50. En Opciones, la fila «Profundidad de color» pasa a ser «Fotogramas por segundo», con 30, 50, 60, 75, 90, 100, 120, 144, 165, 240 o sin límite (por defecto 50, como el juego), para que el movimiento del mapa vaya más suave. Se aplica al pulsar OK y se guarda como el resto de opciones. El juego usa siempre 32 bits de color.
 
 ## [2.8.0] - 2026-12-22
 

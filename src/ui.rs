@@ -634,7 +634,10 @@ impl App {
 
         Self::label(
             ui,
-            "Los fotogramas por segundo se eligen en el juego: en Opciones, la fila «Fotogramas por segundo» (antes «Profundidad de color»). El juego viene limitado a 50.",
+            &format!(
+                "Los fotogramas por segundo se eligen en el juego: en Opciones, la fila «Fotogramas por segundo» (antes «Profundidad de color»), con {}. Por defecto, 50, como el juego.",
+                patcher::fps_list_text()
+            ),
         );
         self.drawn_fps = true;
 

@@ -6,6 +6,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 
 ## [Unreleased]
 
+### Added
+- **Modo ventana** (nueva función extra, viene desmarcada): el juego se abre en una ventana en vez de a pantalla completa y no cambia el modo de la pantalla. El menú, la pantalla de carga y la partida usan la resolución elegida, como en pantalla completa. Solo se pueden elegir resoluciones que quepan en la pantalla como ventana: con una más grande, el juego se queda bloqueado al cargar. Desde la línea de órdenes: `--ventana`.
+
 ## [2.7.1] - 2026-12-16
 
 ### Fixed

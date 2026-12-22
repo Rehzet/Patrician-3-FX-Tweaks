@@ -34,6 +34,33 @@ pub fn accepts(modes: &Option<Vec<Res>>, v: Res) -> bool {
     }
 }
 
+/// Room a framed window needs around its client area: borders, title bar, and a
+/// desktop panel (estimated). A window bigger than the screen makes the game hang on
+/// the loading screen (tested with Wine on niri: the compositor shrinks it).
+pub const WINDOW_MARGIN: (u32, u32) = (16, 64);
+
+/// Whether a window of this client size fits the screen in window mode (the screen is
+/// its largest mode; true when the list is unknown).
+pub fn fits_window(modes: &Option<Vec<Res>>, v: Res) -> bool {
+    let Some(list) = modes else { return true };
+    let Some(screen) = list.iter().copied().max_by_key(|m| m.w as u64 * m.h as u64) else { return true };
+    v == patcher::r(800, 600) || (v.w + WINDOW_MARGIN.0 <= screen.w && v.h + WINDOW_MARGIN.1 <= screen.h)
+}
+
+/// Whether the game can use this size: the screen accepts it or, in window mode, it fits.
+pub fn usable(modes: &Option<Vec<Res>>, v: Res, windowed: bool) -> bool {
+    if windowed {
+        fits_window(modes, v)
+    } else {
+        accepts(modes, v)
+    }
+}
+
+/// Chosen sizes that don't fit the screen as a window, as "W x H".
+pub fn too_big_for_window(modes: &Option<Vec<Res>>, entries: &[Res]) -> Vec<String> {
+    entries.iter().filter(|&&v| !fits_window(modes, v)).map(|v| format!("{} x {}", v.w, v.h)).collect()
+}
+
 /// Chosen sizes (besides 800 x 600) the screen doesn't accept, as "W x H".
 pub fn refused(modes: &Option<Vec<Res>>, entries: &[Res]) -> Vec<String> {
     entries
@@ -255,6 +282,20 @@ DP-1 disconnected (normal left inverted right x axis y axis)
         assert_eq!(wine_driver(reg, true, true), Some("wayland"));
         assert_eq!(wine_driver(reg, true, false), Some("x11"));
         assert_eq!(wine_driver("", false, false), None);
+    }
+
+    #[test]
+    fn window_must_fit_the_screen() {
+        let modes = Some(vec![patcher::r(800, 600), patcher::r(1600, 900), patcher::r(1920, 1080)]);
+        assert!(fits_window(&modes, patcher::r(1600, 900)));
+        assert!(!fits_window(&modes, patcher::r(1920, 1080))); // what hung on the loading screen
+        assert!(!fits_window(&modes, patcher::r(1680, 1050)));
+        assert!(fits_window(&modes, patcher::r(800, 600)));
+        assert!(fits_window(&None, patcher::r(3840, 2160)));
+        assert_eq!(too_big_for_window(&modes, &[patcher::r(1600, 900), patcher::r(1920, 1080)]), vec!["1920 x 1080"]);
+        // in a window the screen needn't list the size, only fit it
+        assert!(usable(&modes, patcher::r(1366, 768), true));
+        assert!(!usable(&modes, patcher::r(1366, 768), false));
     }
 
     #[test]

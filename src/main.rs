@@ -3,7 +3,7 @@
 // files from it, always backs up what it replaces, installs, and can restore.
 //
 // One native program, nothing else to install. Command line (optional):
-//   --instalar <carpeta del juego> [--resoluciones 1280x720,1920x1080,...] [--con-videos] [--atajos pausa=P,f12=N,...]
+//   --instalar <carpeta del juego> [--resoluciones 1280x720,1920x1080,...] [--con-videos] [--ventana] [--atajos pausa=P,f12=N,...]
 //   --restaurar <carpeta del juego>
 //   --screenshot <archivo.png>   --self-test <archivo.json>   (checks)
 #![cfg_attr(windows, windows_subsystem = "windows")]
@@ -48,6 +48,10 @@ fn parse_args() -> Args {
         // flags without a value
         if opt == "--con-videos" {
             a.extras.skip_intro = false;
+            continue;
+        }
+        if opt == "--ventana" {
+            a.extras.windowed = true;
             continue;
         }
         let known = ["--screenshot", "--self-test", "--instalar", "--make-mod", "--restaurar", "--atajos", "--resoluciones"];
@@ -110,10 +114,21 @@ fn run_cli(a: &Args) -> i32 {
     let entries = a.entries.clone().unwrap_or_else(|| display::default_entries(&modes));
     let r = if let Some(dir) = &a.install {
         let refused = display::refused(&modes, &entries);
-        if !refused.is_empty() {
-            println!("⚠ Tu pantalla no admite: {}. Si las eliges en el juego, puede cerrarse.", refused.join(", "));
+        let big = display::too_big_for_window(&modes, &entries);
+        if a.extras.windowed && !big.is_empty() {
+            patcher::Outcome {
+                ok: false,
+                log: vec![format!(
+                    "✗ En modo ventana no cabe en tu pantalla: {}. Una ventana más grande que la pantalla bloquea el juego al cargar.",
+                    big.join(", ")
+                )],
+            }
+        } else {
+            if !refused.is_empty() && !a.extras.windowed {
+                println!("⚠ Tu pantalla no admite: {}. Si las eliges en el juego, puede cerrarse.", refused.join(", "));
+            }
+            patcher::install(dir, &entries, a.extras)
         }
-        patcher::install(dir, &entries, a.extras)
     } else {
         patcher::restore(a.restore.as_deref().unwrap_or(Path::new(".")))
     };

@@ -91,6 +91,11 @@ setmode:
 2:      /* menu mode: the game believes it is 800x600 */
         push eax
         push ebx
+        cmp dword ptr [MODE+0x20], 0    /* window mode: the window gets the chosen size */
+        jne 22f                         /* (the first mode set doesn't resize it) */
+        mov ecx, [esp+12]               /* hwnd */
+        call winsize
+22:
         mov eax, [RW]
         shl eax, 16
         xor edx, edx
@@ -139,51 +144,111 @@ orig:   mov eax, [0x6e27b0]             /* the instruction the hook replaced */
         push 0x4117a5
         ret
 
+/* winsize(ecx = hwnd): a framed window whose client area is RW x RH, as FUN_004117a0
+   does on later mode changes (0x411896), without moving it. */
+winsize:
+        pushad
+        mov esi, ecx
+        push 7                          /* SM_CXFIXEDFRAME */
+        call [0x66b4c0]
+        lea ebp, [eax+eax]
+        push 8                          /* SM_CYFIXEDFRAME */
+        call [0x66b4c0]
+        lea edi, [eax+eax]
+        push 4                          /* SM_CYCAPTION */
+        call [0x66b4c0]
+        add edi, eax
+        push 6                          /* SWP_NOMOVE | SWP_NOZORDER */
+        mov eax, [RH]
+        add eax, edi
+        push eax
+        mov eax, [RW]
+        add eax, ebp
+        push eax
+        push 0
+        push 0
+        push 0
+        push esi
+        call [0x66b4bc]                 /* SetWindowPos */
+        popad
+        ret
+
 /* present(rect): replaces "call sgl_Blt_RC" at 0x40d6e1 (offscreen -> back buffer).
    In the menu the frame is copied as usual, then its top-left 800x600 is stretched,
-   keeping its shape, into the middle of the back buffer with black bars. The copy
-   goes through a small DirectDraw surface of our own (a surface can't be stretched
-   onto itself). */
-        .set TMP,     0x71d900          /* IDirectDrawSurface4* of our own, 800x600 */
+   keeping its shape, into the middle of the screen with black bars. The copy goes
+   through a DirectDraw surface of our own (a surface can't be stretched onto itself).
+   Full screen: the destination is the back buffer. Window mode: it is the primary
+   surface (the whole desktop) and the renderer moves its copies to the window's client
+   area (ClientToScreen, 0x50040d0 in ddraw_dll.dll), so our surface is as big as the
+   screen, the menu lands at the window's position in it, and everything we draw is
+   moved there too. */
+        .set TMP,     0x71d900          /* IDirectDrawSurface of our own */
         .set DDP,     0x71d904
-        .set DESC,    0x71d980          /* DDSURFACEDESC2, 124 bytes */
+        .set DESC,    0x71d980          /* DDSURFACEDESC, 108 bytes */
+        .set WINX,    0x71d920          /* POINT: client area on the screen (0, 0 full screen) */
+        .set WINY,    0x71d924
+        .set TW,      0x71d928          /* size of our surface */
+        .set TH,      0x71d92c
+        .set RFILL,   0x71d930          /* RECT */
+        .set WINDOWED, 0x71d940
+        .set GSM,     0x66b4c0          /* GetSystemMetrics */
+        .set C2S,     0x66b4c4          /* ClientToScreen */
 present:
         cmp dword ptr [FLAG], 0
         je 8f
         pushad
         mov ebx, [BLTRC]
         sub ebx, 0xf380                 /* renderer DLL base */
-        mov edi, [ebx+0x6e984]          /* current destination (back buffer) */
+        mov edi, [ebx+0x6e984]          /* current destination */
         test edi, edi
         jz 7f
         cmp dword ptr [edi+4], 4        /* a DirectDraw surface */
         jne 7f
-        lea eax, [ebx+0xfd10]
-        call eax                        /* the screen object: windowed primary? */
-        cmp eax, edi
-        je 7f
         mov ebp, [edi+0x48]
         test ebp, ebp
         jz 7f
-        /* our surface, as big as the screen: it keeps the menu between frames */
+        xor eax, eax
+        mov [WINX], eax
+        mov [WINY], eax
+        mov [WINDOWED], eax
+        mov eax, [RW]
+        mov [TW], eax
+        mov eax, [RH]
+        mov [TH], eax
+        lea eax, [ebx+0xfd10]
+        call eax                        /* the screen object: windowed primary? */
+        cmp eax, edi
+        jne 1f
+        /* window mode: where the client area is, and the whole screen for our surface */
+        mov dword ptr [WINDOWED], 1
+        push WINX
+        push dword ptr [eax+0x4c]       /* the game window */
+        call [C2S]
+        push 0                          /* SM_CXSCREEN */
+        call [GSM]
+        mov [TW], eax
+        push 1                          /* SM_CYSCREEN */
+        call [GSM]
+        mov [TH], eax
+1:      /* our surface: it keeps the menu between frames */
         mov esi, [TMP]
         test esi, esi
-        jz 1f
+        jz 3f
         push esi
         mov eax, [esi]
         call [eax+0x60]                 /* IsLost */
         test eax, eax
-        jz 2f
+        jz 4f
         push esi
         mov eax, [esi]
         call [eax+8]                    /* Release */
         mov dword ptr [TMP], 0
-1:      mov esi, [ebx+0x69220]          /* the renderer's IDirectDraw */
+3:      mov esi, [ebx+0x69220]          /* the renderer's IDirectDraw */
         test esi, esi
         jz 7f
-        mov eax, [RH]
+        mov eax, [TH]
         mov [DESC+8], eax
-        mov eax, [RW]
+        mov eax, [TW]
         mov [DESC+12], eax
         push 0
         push TMP
@@ -192,30 +257,38 @@ present:
         mov eax, [esi]
         call [eax+0x18]                 /* CreateSurface */
         test eax, eax
-        jz 2f
+        jz 4f
         mov dword ptr [TMP], 0
         jmp 7f
-2:      /* 1) the usual copy, into our surface instead of the back buffer */
+4:      /* 1) the usual copy, into our surface instead of the destination */
         mov eax, [TMP]
         mov [edi+0x48], eax
         push dword ptr [esp+36]
         call 0x40fa40
         add esp, 4
         mov [edi+0x48], ebp
-        mov dword ptr [RSRC], 0
-        mov dword ptr [RSRC+4], 0
-        mov dword ptr [RSRC+8], 800
-        mov dword ptr [RSRC+12], 600
+        mov ecx, [WINX]
+        mov edx, [WINY]
+        mov [RSRC], ecx
+        mov [RSRC+4], edx
+        lea eax, [ecx+800]
+        mov [RSRC+8], eax
+        lea eax, [edx+600]
+        mov [RSRC+12], eax
         mov eax, [OX]
+        add eax, ecx
         mov [RDST], eax
         add eax, [SW]
         mov [RDST+8], eax
         mov eax, [OY]
+        add eax, edx
         mov [RDST+4], eax
         add eax, [SH]
         mov [RDST+12], eax
         mov esi, [TMP]
-        /* 2) black */
+        /* 2) black: the whole back buffer, or in a window the bars only (no flicker) */
+        cmp dword ptr [WINDOWED], 0
+        jne 5f
         push BLTFX
         push 0x1000400                  /* DDBLT_COLORFILL | DDBLT_WAIT */
         push 0
@@ -224,7 +297,38 @@ present:
         push ebp
         mov eax, [ebp]
         call [eax+0x14]
-        /* 3) the menu, stretched into the middle */
+        jmp 6f
+5:      mov ecx, [WINX]                 /* left: x .. x+OX */
+        mov edx, [WINY]
+        mov [RFILL], ecx
+        mov [RFILL+4], edx
+        mov eax, [RDST]
+        mov [RFILL+8], eax
+        mov eax, [RH]
+        add eax, edx
+        mov [RFILL+12], eax
+        call fill
+        mov eax, [RDST+8]               /* right: x+OX+SW .. x+W */
+        mov [RFILL], eax
+        mov eax, [RW]
+        add eax, [WINX]
+        mov [RFILL+8], eax
+        call fill
+        mov eax, [WINX]                 /* top: y .. y+OY */
+        mov [RFILL], eax
+        mov eax, [RW]
+        add eax, [WINX]
+        mov [RFILL+8], eax
+        mov eax, [RDST+4]
+        mov [RFILL+12], eax
+        call fill
+        mov eax, [RDST+12]              /* bottom: y+OY+SH .. y+H */
+        mov [RFILL+4], eax
+        mov eax, [RH]
+        add eax, [WINY]
+        mov [RFILL+12], eax
+        call fill
+6:      /* 3) the menu, stretched into the middle */
         push 0
         push 0x1000000                  /* DDBLT_WAIT */
         push RSRC
@@ -235,17 +339,35 @@ present:
         call [eax+0x14]
         mov [0x71d910], eax
         test eax, eax
-        jz 5f
+        jz 2f
         /* lost (mode change, task switch): a new one next frame */
         push esi
         mov eax, [esi]
         call [eax+8]
         mov dword ptr [TMP], 0
-5:      popad
+2:      popad
         xor eax, eax
         ret
 7:      popad
 8:      jmp 0x40fa40
+
+/* fill: black RFILL on the destination (ebp) if it isn't empty. */
+fill:
+        mov eax, [RFILL+8]
+        cmp eax, [RFILL]
+        jle 1f
+        mov eax, [RFILL+12]
+        cmp eax, [RFILL+4]
+        jle 1f
+        push BLTFX
+        push 0x1000400                  /* DDBLT_COLORFILL | DDBLT_WAIT */
+        push 0
+        push 0
+        push RFILL
+        push ebp
+        mov eax, [ebp]
+        call [eax+0x14]
+1:      ret
 
 /* mouse: replaces the entry of OnMouseMove (0x415a90). In the menu the cursor is
    mapped back from the stretched picture to the 800x600 menu. */

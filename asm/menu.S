@@ -512,4 +512,54 @@ gamekey:
 4:      push 0x44b3c5
         ret
 
+/* Frames per second, chosen in the game's Options: the colour depth row (0x485ab6, its
+   index at [options + 0x164], saved as FARBTIEFE in P2.CFG) now picks the frame rate;
+   the game always uses 32-bit colour. FPSMS holds the shortest frame in ms for each
+   index (written by the tool): 20 (the game's 50), 16, 10, 7, 0 (no limit). */
+        .set OPTIONS_OBJ, 0x6f34d8      /* -> the Options screen */
+        .set FPSMS,   0x71cde0          /* 5 bytes */
+        .set SETDEPTH, 0x71c8d7         /* cave.S setdepth(d), thiscall, ret 4 */
+
+/* fpswait: replaces "mov ecx,esi; sub ecx,eax; cmp ecx,0x14; jae; sub eax,esi;
+   add eax,0x14; push eax" at 0x411c85 (FUN_00411c60, once per frame; eax = last frame,
+   esi = now) with the same wait for the chosen frame time instead of 20 ms. */
+fpswait:
+        mov edx, [OPTIONS_OBJ]
+        test edx, edx
+        jz 1f
+        mov edx, [edx+0x164]
+        cmp edx, 4
+        ja 1f
+        movzx edx, byte ptr [FPSMS+edx]
+        jmp 2f
+1:      mov edx, 20
+2:      mov ecx, esi
+        sub ecx, eax                    /* time since the last frame */
+        cmp ecx, edx
+        jae 3f
+        sub eax, esi
+        add eax, edx
+        push eax                        /* Sleep(what is left) */
+        push 0x411c94
+        ret
+3:      push 0x411ca6                   /* Sleep(1) */
+        ret
+
+/* dnext / dprev: replace the + and - of the colour depth row, FUN_00429920 and
+   FUN_00429960, which only knew 16 and 32 bits and asked the registry. */
+dnext:
+        mov eax, [ecx+8]
+        inc eax
+        push eax
+        mov eax, SETDEPTH
+        call eax
+        ret
+dprev:
+        mov eax, [ecx+8]
+        dec eax
+        push eax
+        mov eax, SETDEPTH
+        call eax
+        ret
+
 cave_end:

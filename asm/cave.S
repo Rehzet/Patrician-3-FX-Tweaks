@@ -54,9 +54,9 @@ setdepth:
         test eax, eax
         jge 4f
         xor eax, eax
-4:      cmp eax, 1
+4:      cmp eax, 4                     /* 5 frame rates (was 16/32-bit colour) */
         jle 5f
-        mov eax, 1
+        mov eax, 4
 5:      mov [ecx+8], eax
         push ecx
         call arrows
@@ -83,7 +83,7 @@ arrows:
         test eax, eax
         jle 8f
         or ebx, 4
-8:      cmp eax, 1
+8:      cmp eax, 4
         jge 9f
         or ebx, 8
 9:      xor edi, edi

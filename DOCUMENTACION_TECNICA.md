@@ -52,7 +52,7 @@ Documentación técnica completa de la modificación de `Patrician3.exe`: pasar 
 30. [Resoluciones que admite la pantalla](#30-resoluciones-que-admite-la-pantalla)
 31. [Atajos de teclado personalizables](#31-atajos-de-teclado-personalizables)
 32. [Ventana sin bordes](#32-ventana-sin-bordes)
-33. [Límite de fotogramas por segundo](#33-límite-de-fotogramas-por-segundo)
+33. [Fotogramas por segundo en las Opciones del juego](#33-fotogramas-por-segundo-en-las-opciones-del-juego)
 
 ---
 
@@ -870,14 +870,19 @@ Issue #34.
   - reducir la imagen a una ventana más pequeña cuando la resolución no cabe: cargaba, pero daba muchos problemas en la partida.
 - **Probado en el juego** (copia con Wine, niri, 1920 x 1080): sin bordes a 1920 x 1080 y a 1600 x 900, menú, pantalla de carga y partida. Sin probar en Windows.
 
-## 33. Límite de fotogramas por segundo
+## 33. Fotogramas por segundo en las Opciones del juego
 
 - **Cómo limita el juego.** `FUN_00411c60` se llama una vez por fotograma (desde `FUN_0040d110`, en el bucle de 0x40B760):
   - suma 1 al contador de fotogramas (`0x6E27DC`, que no se usa para nada más);
   - mira el tiempo (`timeGetTime` menos el tiempo en pausa, `0x6E27EC`) y, si han pasado menos de 20 ms desde el fotograma anterior (`cmp ecx,0x14` en 0x411C89), duerme lo que falta (`Sleep(anterior − ahora + 0x14)`, con el 20 otra vez en 0x411C90); si no, duerme 1 ms (0x411CA6);
   - guarda lo que ha durado el fotograma (`0x6E27E4`) y lo suma al reloj del juego (`0x6E27E8`).
-  Así el juego nunca pasa de 50 fotogramas por segundo.
-- **El movimiento va por tiempo.** El desplazamiento del mapa (0x425520…) y el resto usan la duración del fotograma (`0x6E27E4`), no el número de fotogramas: con más fotogramas, el juego no debería ir más rápido.
-- **El cambio** (`FPS_VA` y `FPS_SLEEP_VA`, `Extras.frame_ms`): los bytes de 0x411C8B y 0x411C92 son el fotograma más corto en ms. Hay que cambiar los dos: con solo el primero, el juego seguía durmiendo hasta los 20 ms y se quedaba en 50 FPS (lo vio la persona con `GALLIUM_HUD=fps`). 20 = 50 FPS (el del juego), 16 = 60, 10 = 100, 7 = 144 y 0 = sin límite (queda el descanso de 1 ms por fotograma).
-- **Otro número** (`frame_ms_for`): de 10 a 1000 FPS, redondeado a ms enteros, así que el límite real es 1000 / ms (75 → 13 ms ≈ 77 FPS; la ventana lo indica). Los números de las opciones fijas usan su byte (60 → 16, no 17). Los dos bytes son `imm8` con signo (`83 f9` y `83 c0`): más de 127 ms sería negativo, y `patch_exe` lo rechaza.
+  Así el juego nunca pasa de 50 fotogramas por segundo. El movimiento (desplazamiento del mapa, 0x425520…) va por la duración del fotograma, no por el número de fotogramas.
+- **Dónde se elige:** en las Opciones del juego, en la fila de «Profundidad de color», justo debajo de la resolución. Una fila nueva habría exigido botones y campos que el objeto de Opciones no tiene.
+  - Título: el texto de 0x6A00E8 («Profundidad de color», 24 bytes de hueco) pasa a «Fotogramas por segundo».
+  - Valores: 0x485AB6 leía `[índice*4 + 0x6A0230]` («16 bits», «32 bits»); ahora lee la tabla de punteros de `0x71CD80` a los textos de `0x71CDA0` (12 bytes cada uno): 50, 60, 100, 144 y «Sin límite».
+  - Índice: el mismo de siempre, `[opciones + 0x164]` (`[0x6F34D8]` es la pantalla de Opciones), guardado como `FARBTIEFE` en `P2.CFG`. Un `FARBTIEFE=1` de antes (32 bits) pasa a ser 60 FPS.
+  - `setdepth` y `arrows` (`asm/cave.S`) admiten ahora 0..4. Los botones + y − (`FUN_00429920` / `FUN_00429960`, que solo conocían 16 y 32 bits y preguntaban al registro) se desvían a `dnext` / `dprev` (`asm/menu.S`).
+- **La espera:** `fpswait` (`asm/menu.S`, en lugar de 0x411C85) lee el índice, toma de `0x71CDE0` el fotograma más corto en ms (20, 16, 10, 7 o 0) y espera como el juego, pero con ese tiempo. Con 0 queda solo el descanso de 1 ms.
+- **Siempre 32 bits de color** (`DEPTH_PATCHES`): donde el juego convertía el índice en 16 o 32 bits ahora pone siempre 32: al empezar o cargar partida (0x453D9E), al pulsar OK en Opciones (0x486A28), en 0x48AA43 y con la configuración guardada (0x44A7B3, 0x4599C1). Los menús siguen a 16 bits, como antes.
+- **Antes, en la herramienta:** la primera versión cambiaba los dos bytes de 0x411C8B y 0x411C92 desde la herramienta (también con un valor a mano). Con la elección en el juego ya no hace falta; esos bytes siguen en `UNPATCH_REGIONS` para poder reconstruir un programa así.
 - **Sin probar en el juego.**

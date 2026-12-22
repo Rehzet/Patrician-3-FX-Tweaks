@@ -98,9 +98,6 @@ pub struct App {
     /// mod doesn't replace them with the game's
     intro_touched: bool,
     windowed_touched: bool,
-    fps_touched: bool,
-    /// the rate in the "Otro" field, kept while a preset is picked
-    fps_custom: u32,
     keys_touched: bool,
     game_dir: Option<PathBuf>,
     /// the chosen folder has the mod (its manifest), read when the folder or the mod changes
@@ -202,8 +199,6 @@ impl App {
             extras: a.extras,
             intro_touched: false,
             windowed_touched: false,
-            fps_touched: false,
-            fps_custom: Self::custom_fps(a.extras.frame_ms, 75),
             keys_touched: false,
             game_dir: None,
             mod_installed: false,
@@ -350,10 +345,6 @@ impl App {
             // window mode is always borderless now
             self.extras.borderless = got.windowed;
         }
-        if !self.fps_touched {
-            self.extras.frame_ms = got.frame_ms;
-            self.fps_custom = Self::custom_fps(got.frame_ms, self.fps_custom);
-        }
         if !self.keys_touched {
             self.extras.keys = got.keys;
         }
@@ -443,10 +434,6 @@ impl App {
     }
 
     /// the rate to show in the "Otro" field: the installed one when it isn't a preset
-    fn custom_fps(frame_ms: u8, keep: u32) -> u32 {
-        if patcher::FPS_CHOICES.iter().any(|c| c.0 == frame_ms) { keep } else { patcher::fps_of(frame_ms) }
-    }
-
     fn label(ui: &mut egui::Ui, s: &str) {
         ui.add(egui::Label::new(RichText::new(s).color(pal().text)).wrap());
     }
@@ -645,30 +632,10 @@ impl App {
             ),
         }
 
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Fotogramas por segundo:").color(pal().text));
-            for (ms, name) in patcher::FPS_CHOICES {
-                if ui.radio_value(&mut self.extras.frame_ms, ms, RichText::new(name).color(pal().text)).changed() {
-                    self.fps_touched = true;
-                }
-            }
-            let custom = !patcher::FPS_CHOICES.iter().any(|c| c.0 == self.extras.frame_ms);
-            if ui.radio(custom, RichText::new("Otro:").color(pal().text)).clicked() && !custom {
-                self.extras.frame_ms = patcher::frame_ms_for(self.fps_custom);
-                self.fps_touched = true;
-            }
-            let field = egui::DragValue::new(&mut self.fps_custom).range(patcher::FPS_MIN..=patcher::FPS_MAX);
-            if ui.add(field).changed() {
-                self.extras.frame_ms = patcher::frame_ms_for(self.fps_custom);
-                self.fps_touched = true;
-            }
-            // whole ms per frame: say what the game will really get
-            let real = patcher::fps_of(patcher::frame_ms_for(self.fps_custom));
-            if real != self.fps_custom {
-                ui.label(RichText::new(format!("≈{}", real)).color(pal().text));
-            }
-        });
-        Self::label(ui, "El juego viene limitado a 50. Con más, el movimiento del mapa va más suave.");
+        Self::label(
+            ui,
+            "Los fotogramas por segundo se eligen en el juego: en Opciones, la fila «Fotogramas por segundo» (antes «Profundidad de color»). El juego viene limitado a 50.",
+        );
         self.drawn_fps = true;
 
         Self::heading(ui, "Atajos de teclado");
@@ -889,7 +856,6 @@ impl App {
             self.extras.skip_intro = false;
             self.extras.windowed = true;
             self.extras.borderless = true;
-            self.extras.frame_ms = patcher::frame_ms_for(75);
             self.extras.keys[patcher::PAUSE] = b'P';
             self.extras.keys[patcher::F12] = b'N';
             // and without 3440 x 1440: its map goes away
@@ -906,12 +872,11 @@ impl App {
             let got2 = patcher::installed_extras(&exe2);
             let without_intro = r2.ok && v2.ok && !got2.skip_intro;
             let windowed = r2.ok && v2.ok && got2.windowed && got2.borderless && !v.extras.windowed && !v.extras.borderless;
-            let fps75 = r2.ok && v2.ok && got2.frame_ms == 13 && v.extras.frame_ms == patcher::FPS_ORIG;
+            let fps75 = r2.ok && v2.ok && patcher::fps_in_options(&exe2);
             let keys_moved = r2.ok && v2.ok && got2.keys[patcher::PAUSE] == b'P' && got2.keys[patcher::F12] == b'N';
             self.extras.skip_intro = true;
             self.extras.windowed = false;
             self.extras.borderless = false;
-            self.extras.frame_ms = patcher::FPS_ORIG;
             self.extras.keys = patcher::DEFAULT_KEYS;
             self.entries = all_entries;
             let rr = self.restore();
@@ -922,7 +887,7 @@ impl App {
                 && !patcher::is_installed(&t);
             ok = installed && v.extras.skip_intro && without_intro && windowed && fps75 && keys_moved && map_dropped && restored;
             detail = format!(
-                "instalado con copia de seguridad ({} archivos en la lista, exe original guardado: {}), {} entradas en el menú, sin vídeos de inicio {}; reinstalado con vídeos: {}, en ventana sin bordes: {}, a 75 FPS: {}, atajos Pausa → P y F12 → N: {}, sin 3440 x 1440 y su mapa borrado: {}; restaurado: exe original {}, archivos añadidos borrados {}",
+                "instalado con copia de seguridad ({} archivos en la lista, exe original guardado: {}), {} entradas en el menú, sin vídeos de inicio {}; reinstalado con vídeos: {}, en ventana sin bordes: {}, FPS en Opciones: {}, atajos Pausa → P y F12 → N: {}, sin 3440 x 1440 y su mapa borrado: {}; restaurado: exe original {}, archivos añadidos borrados {}",
                 m.len(),
                 backup_exe == original_exe,
                 v.count,
@@ -962,8 +927,6 @@ impl App {
         self.extras = Extras::default();
         self.intro_touched = false;
         self.windowed_touched = false;
-        self.fps_touched = false;
-        self.fps_custom = 75;
         self.keys_touched = false;
         self.fill_list();
     }

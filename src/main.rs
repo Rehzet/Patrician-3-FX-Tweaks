@@ -3,7 +3,7 @@
 // files from it, always backs up what it replaces, installs, and can restore.
 //
 // One native program, nothing else to install. Command line (optional):
-//   --instalar <carpeta del juego> [--resoluciones 1280x720,1920x1080,...] [--con-videos] [--sin-bordes] [--atajos pausa=P,f12=N,...]
+//   --instalar <carpeta del juego> [--resoluciones 1280x720,1920x1080,...] [--con-videos] [--sin-bordes] [--fps 60|100|144|sin-limite] [--atajos pausa=P,f12=N,...]
 //   --restaurar <carpeta del juego>
 //   --screenshot <archivo.png>   --self-test <archivo.json>   (checks)
 #![cfg_attr(windows, windows_subsystem = "windows")]
@@ -55,7 +55,7 @@ fn parse_args() -> Args {
             a.extras.borderless = true;
             continue;
         }
-        let known = ["--screenshot", "--self-test", "--instalar", "--make-mod", "--restaurar", "--atajos", "--resoluciones"];
+        let known = ["--screenshot", "--self-test", "--instalar", "--make-mod", "--restaurar", "--atajos", "--resoluciones", "--fps"];
         if !known.contains(&opt.as_str()) {
             let what = if opt.starts_with('-') { "Opción desconocida" } else { "Argumento desconocido" };
             a.warnings.push(format!("{}, se ignora: {}", what, opt));
@@ -70,6 +70,17 @@ fn parse_args() -> Args {
             "--self-test" => a.test = Some(abs(v)),
             "--instalar" | "--make-mod" => a.install = Some(abs(v)),
             "--restaurar" => a.restore = Some(abs(v)),
+            "--fps" => {
+                // --fps 50|60|100|144|sin-limite
+                let want = v.trim().to_lowercase().replace('í', "i");
+                match patcher::FPS_CHOICES
+                    .iter()
+                    .find(|(_, name)| name.to_lowercase().replace('í', "i").replace(' ', "-") == want)
+                {
+                    Some((ms, _)) => a.extras.frame_ms = *ms,
+                    None => a.warnings.push(format!("Límite de fotogramas no válido, se ignora: {} (50, 60, 100, 144 o sin-limite)", v)),
+                }
+            }
             "--atajos" => {
                 // e.g. --atajos pausa=P,f12=N: shortcut (by the game's own key) = new key
                 for part in v.split(',').filter(|s| !s.is_empty()) {

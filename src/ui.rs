@@ -98,6 +98,7 @@ pub struct App {
     /// mod doesn't replace them with the game's
     intro_touched: bool,
     windowed_touched: bool,
+    fps_touched: bool,
     keys_touched: bool,
     game_dir: Option<PathBuf>,
     /// the chosen folder has the mod (its manifest), read when the folder or the mod changes
@@ -125,6 +126,7 @@ pub struct App {
     drawn_restore: bool,
     drawn_extras: bool,
     drawn_keys: bool,
+    drawn_fps: bool,
     drawn_log_toggle: bool,
 }
 
@@ -198,6 +200,7 @@ impl App {
             extras: a.extras,
             intro_touched: false,
             windowed_touched: false,
+            fps_touched: false,
             keys_touched: false,
             game_dir: None,
             mod_installed: false,
@@ -218,6 +221,7 @@ impl App {
             drawn_restore: false,
             drawn_extras: false,
             drawn_keys: false,
+            drawn_fps: false,
             drawn_log_toggle: false,
         };
         app.fill_list();
@@ -342,6 +346,9 @@ impl App {
             self.extras.windowed = got.windowed;
             // window mode is always borderless now
             self.extras.borderless = got.windowed;
+        }
+        if !self.fps_touched {
+            self.extras.frame_ms = got.frame_ms;
         }
         if !self.keys_touched {
             self.extras.keys = got.keys;
@@ -629,6 +636,17 @@ impl App {
             ),
         }
 
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Fotogramas por segundo:").color(pal().text));
+            for (ms, name) in patcher::FPS_CHOICES {
+                if ui.radio_value(&mut self.extras.frame_ms, ms, RichText::new(name).color(pal().text)).changed() {
+                    self.fps_touched = true;
+                }
+            }
+        });
+        Self::label(ui, "El juego viene limitado a 50. Con más, el movimiento del mapa va más suave.");
+        self.drawn_fps = true;
+
         Self::heading(ui, "Atajos de teclado");
         let choices = patcher::key_choices();
         egui::Grid::new("atajos").num_columns(5).spacing([12.0, 6.0]).show(ui, |ui| {
@@ -847,6 +865,7 @@ impl App {
             self.extras.skip_intro = false;
             self.extras.windowed = true;
             self.extras.borderless = true;
+            self.extras.frame_ms = 7;
             self.extras.keys[patcher::PAUSE] = b'P';
             self.extras.keys[patcher::F12] = b'N';
             // and without 3440 x 1440: its map goes away
@@ -863,10 +882,12 @@ impl App {
             let got2 = patcher::installed_extras(&exe2);
             let without_intro = r2.ok && v2.ok && !got2.skip_intro;
             let windowed = r2.ok && v2.ok && got2.windowed && got2.borderless && !v.extras.windowed && !v.extras.borderless;
+            let fps144 = r2.ok && v2.ok && got2.frame_ms == 7 && v.extras.frame_ms == patcher::FPS_ORIG;
             let keys_moved = r2.ok && v2.ok && got2.keys[patcher::PAUSE] == b'P' && got2.keys[patcher::F12] == b'N';
             self.extras.skip_intro = true;
             self.extras.windowed = false;
             self.extras.borderless = false;
+            self.extras.frame_ms = patcher::FPS_ORIG;
             self.extras.keys = patcher::DEFAULT_KEYS;
             self.entries = all_entries;
             let rr = self.restore();
@@ -875,15 +896,16 @@ impl App {
                 && back == original_exe
                 && !t.join("images").join("Vollansichtskarte_3440x1440.bmp").exists()
                 && !patcher::is_installed(&t);
-            ok = installed && v.extras.skip_intro && without_intro && windowed && keys_moved && map_dropped && restored;
+            ok = installed && v.extras.skip_intro && without_intro && windowed && fps144 && keys_moved && map_dropped && restored;
             detail = format!(
-                "instalado con copia de seguridad ({} archivos en la lista, exe original guardado: {}), {} entradas en el menú, sin vídeos de inicio {}; reinstalado con vídeos: {}, en ventana sin bordes: {}, atajos Pausa → P y F12 → N: {}, sin 3440 x 1440 y su mapa borrado: {}; restaurado: exe original {}, archivos añadidos borrados {}",
+                "instalado con copia de seguridad ({} archivos en la lista, exe original guardado: {}), {} entradas en el menú, sin vídeos de inicio {}; reinstalado con vídeos: {}, en ventana sin bordes: {}, a 144 FPS: {}, atajos Pausa → P y F12 → N: {}, sin 3440 x 1440 y su mapa borrado: {}; restaurado: exe original {}, archivos añadidos borrados {}",
                 m.len(),
                 backup_exe == original_exe,
                 v.count,
                 v.extras.skip_intro,
                 without_intro,
                 windowed,
+                fps144,
                 keys_moved,
                 map_dropped,
                 back == original_exe,
@@ -892,7 +914,7 @@ impl App {
         }
         steps.push(serde_json::json!({"step": "act", "passed": ok, "detail": detail}));
 
-        let hud_ok = self.drawn_log_toggle && self.drawn_extras && self.drawn_keys && self.drawn_warning && self.drawn_install && self.drawn_restore;
+        let hud_ok = self.drawn_log_toggle && self.drawn_extras && self.drawn_keys && self.drawn_fps && self.drawn_warning && self.drawn_install && self.drawn_restore;
         steps.push(serde_json::json!({
             "step": "hud",
             "passed": hud_ok,
@@ -916,6 +938,7 @@ impl App {
         self.extras = Extras::default();
         self.intro_touched = false;
         self.windowed_touched = false;
+        self.fps_touched = false;
         self.keys_touched = false;
         self.fill_list();
     }

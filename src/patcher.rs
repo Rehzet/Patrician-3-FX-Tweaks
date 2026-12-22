@@ -152,6 +152,20 @@ pub const WINDOWED_PATCHES: [Small; 1] = [
     Small { va: 0x48a09c, orig: "893580266e00", new: "891d80266e00", what: "modo ventana: el juego no cambia el modo de la pantalla (0x48a09c)" },
 ];
 
+/// Frame rate limit: FUN_00411c60 (once per frame) sleeps until 20 ms have passed since
+/// the last frame ("cmp ecx,0x14" at 0x411c89), so the game never goes over 50 frames a
+/// second; otherwise it sleeps 1 ms (0x411ca6). Movement (scrolling, animations) goes by
+/// the time between frames (0x6e27e4), not by frames. The byte is the shortest frame in
+/// ms: 20 = 50 FPS (the game's), 16 = 60, 10 = 100, 7 = 144, 0 = no limit (1 ms rest).
+pub const FPS_VA: u32 = 0x411c8b;
+pub const FPS_ORIG: u8 = 0x14;
+pub const FPS_CHOICES: [(u8, &str); 5] = [(20, "50"), (16, "60"), (10, "100"), (7, "144"), (0, "Sin límite")];
+
+/// The name of a frame-time byte (for the log, the window and --fps).
+pub fn fps_name(ms: u8) -> String {
+    FPS_CHOICES.iter().find(|c| c.0 == ms).map(|c| c.1.to_string()).unwrap_or_else(|| format!("{} ms", ms))
+}
+
 // ---------------------------------------------------------------- shortcuts
 // The game keeps one byte per virtual key at 0x6E26B0 + VK (set on key down) and each
 // shortcut reads, ages and clears its own byte by absolute address. Pause is the
@@ -331,12 +345,14 @@ pub struct Extras {
     pub windowed: bool,
     /// mirrors `windowed`: window mode is always borderless (the framed window was dropped)
     pub borderless: bool,
+    /// shortest frame in ms (FPS_CHOICES); FPS_ORIG is the game's 50 FPS
+    pub frame_ms: u8,
     pub keys: Keys,
 }
 
 impl Default for Extras {
     fn default() -> Self {
-        Extras { skip_intro: true, windowed: false, borderless: false, keys: DEFAULT_KEYS }
+        Extras { skip_intro: true, windowed: false, borderless: false, frame_ms: FPS_ORIG, keys: DEFAULT_KEYS }
     }
 }
 
@@ -356,6 +372,7 @@ pub fn installed_extras(d: &[u8]) -> Extras {
         borderless: has_patches(d, &WINDOWED_PATCHES)
             && d.len() > FILE_SIZE_113
             && u32_at(bytes_at(d, BORDERLESS_VA, 4), 0) == 1,
+        frame_ms: if d.len() >= FILE_SIZE_113 { bytes_at(d, FPS_VA, 1)[0] } else { FPS_ORIG },
         keys: installed_keys(d),
     }
 }
@@ -598,6 +615,7 @@ pub fn patch_exe(src: &[u8], entries: &[Res], extras: Extras) -> Result<Patched,
         checks.push((s.va, s.orig, format!("atajo {} (0x{:x})", SHORTCUTS[s.shortcut].0, s.va)));
     }
     checks.push((RESIZE_HOOK_VA, RESIZE_HOOK_ORIG, "rama del diseño grande".to_string()));
+    checks.push((FPS_VA, "14", "límite de 50 fotogramas por segundo (0x411c8b)".to_string()));
     for h in &MENU_HOOKS {
         checks.push((h.va, h.orig, h.what.to_string()));
     }
@@ -673,6 +691,10 @@ pub fn patch_exe(src: &[u8], entries: &[Res], extras: Extras) -> Result<Patched,
             put(&mut d, p.va, &hex(p.new));
             changes.push(p.what.to_string());
         }
+    }
+    put(&mut d, FPS_VA, &[extras.frame_ms]);
+    if extras.frame_ms != FPS_ORIG {
+        changes.push(format!("límite de fotogramas por segundo: {} (0x411c8b)", fps_name(extras.frame_ms)));
     }
     put_keys(&mut d, &extras.keys);
     for (i, (name, vk, _)) in SHORTCUTS.iter().enumerate() {
@@ -753,7 +775,8 @@ pub fn verify_exe(d: &[u8], entries: &[Res], extras: Extras) -> Verified {
     // a feature left out keeps the game's own bytes
     let extras_ok = (if extras.skip_intro { out.extras.skip_intro } else { clean_of(d, &SKIP_INTRO_PATCHES) })
         && (if extras.windowed { out.extras.windowed } else { clean_of(d, &WINDOWED_PATCHES) })
-        && out.extras.borderless == extras.windowed;
+        && out.extras.borderless == extras.windowed
+        && out.extras.frame_ms == extras.frame_ms;
     out.ok = cave_ok
         && menu_ok
         && keys_ok
@@ -1199,7 +1222,7 @@ pub fn registry_file() -> Vec<u8> {
 /// (file offset, original bytes), plus the zero tail of .rsrc. Used to rebuild the
 /// untouched 1.13 program from one that already has the mod but no backup (copied by
 /// hand); the result must match SHA_113_FX exactly or it is not used.
-pub const UNPATCH_REGIONS: [(usize, &str); 45] = [
+pub const UNPATCH_REGIONS: [(usize, &str); 46] = [
     (0x15cb0, "81ec040100"),
     (0x4b395, "e886fefbff"),
     (0x4b39a, "83fe1b7526"),
@@ -1243,6 +1266,7 @@ pub const UNPATCH_REGIONS: [(usize, &str); 45] = [
     (0x85a7c, "78026a"),
     (0x8a17c, "0f8514020000"),
     (0x8a09c, "893580266e00"),
+    (0x11c8b, "14"),
     (0x869e7, "85c07512c744244820030000c744244c58020000eb2b83f8017512c744244800040000c744244c00030000eb143bc37510c744244800050000c744244c00040000"),
     (0x8a9fc, "c37512c744242420030000c744242858020000eb2c83f8017512c744242400040000c744242800030000eb1583f8027510c744242400050000c744242800040000"),
 ];
@@ -1731,6 +1755,7 @@ pub fn install(game_dir: &Path, entries: &[Res], extras: Extras) -> Outcome {
             (true, true) => "ventana sin bordes",
         }
     ));
+    log.push(format!("✓ Límite de fotogramas por segundo: {}.", fps_name(extras.frame_ms)));
     let keys: Vec<String> = SHORTCUTS
         .iter()
         .enumerate()
@@ -1796,13 +1821,13 @@ mod tests {
         let entries = [Res { w: 800, h: 600 }, Res { w: 1920, h: 1080 }, Res { w: 2560, h: 1440 }];
         // Pause → P, F5 → F9, F12 → N, M → K; the rest as in the game
         let moved: Keys = [b'P', 0x78, 0x75, 0x76, b'N', b'K'];
-        for (skip_intro, windowed, borderless, keys) in [
-            (true, false, false, DEFAULT_KEYS),
-            (false, true, true, DEFAULT_KEYS),
-            (true, true, true, moved),
-            (false, false, false, moved),
+        for (skip_intro, windowed, borderless, frame_ms, keys) in [
+            (true, false, false, FPS_ORIG, DEFAULT_KEYS),
+            (false, true, true, 7, DEFAULT_KEYS),
+            (true, true, true, 0, moved),
+            (false, false, false, 16, moved),
         ] {
-            let extras = Extras { skip_intro, windowed, borderless, keys };
+            let extras = Extras { skip_intro, windowed, borderless, frame_ms, keys };
             let p = patch_exe(&src, &entries, extras).expect("patch");
             let v = verify_exe(&p.data, &entries, extras);
             assert!(v.ok);

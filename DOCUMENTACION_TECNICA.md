@@ -52,6 +52,7 @@ Documentación técnica completa de la modificación de `Patrician3.exe`: pasar 
 30. [Resoluciones que admite la pantalla](#30-resoluciones-que-admite-la-pantalla)
 31. [Atajos de teclado personalizables](#31-atajos-de-teclado-personalizables)
 32. [Ventana sin bordes](#32-ventana-sin-bordes)
+33. [Límite de fotogramas por segundo](#33-límite-de-fotogramas-por-segundo)
 
 ---
 
@@ -868,3 +869,14 @@ Issue #34.
   - una ventana normal, con título y borde: necesita margen, así que no admite la resolución de la pantalla;
   - reducir la imagen a una ventana más pequeña cuando la resolución no cabe: cargaba, pero daba muchos problemas en la partida.
 - **Probado en el juego** (copia con Wine, niri, 1920 x 1080): sin bordes a 1920 x 1080 y a 1600 x 900, menú, pantalla de carga y partida. Sin probar en Windows.
+
+## 33. Límite de fotogramas por segundo
+
+- **Cómo limita el juego.** `FUN_00411c60` se llama una vez por fotograma (desde `FUN_0040d110`, en el bucle de 0x40B760):
+  - suma 1 al contador de fotogramas (`0x6E27DC`, que no se usa para nada más);
+  - mira el tiempo (`timeGetTime` menos el tiempo en pausa, `0x6E27EC`) y, si han pasado menos de 20 ms desde el fotograma anterior (`cmp ecx,0x14` en 0x411C89), duerme lo que falta; si no, duerme 1 ms (0x411CA6);
+  - guarda lo que ha durado el fotograma (`0x6E27E4`) y lo suma al reloj del juego (`0x6E27E8`).
+  Así el juego nunca pasa de 50 fotogramas por segundo.
+- **El movimiento va por tiempo.** El desplazamiento del mapa (0x425520…) y el resto usan la duración del fotograma (`0x6E27E4`), no el número de fotogramas: con más fotogramas, el juego no debería ir más rápido.
+- **El cambio** (`FPS_VA`, `Extras.frame_ms`): el byte de 0x411C8B es el fotograma más corto en ms. 20 = 50 FPS (el del juego), 16 = 60, 10 = 100, 7 = 144 y 0 = sin límite (queda el descanso de 1 ms por fotograma).
+- **Sin probar en el juego.**

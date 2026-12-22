@@ -6,6 +6,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-22
+
 ### Added
 - **Fotogramas por segundo en las Opciones del juego**: el juego viene limitado a 50. En Opciones, la fila «Profundidad de color» pasa a ser «Fotogramas por segundo», con 30, 50, 60, 75, 90, 100, 120, 144, 165, 240 o sin límite (por defecto 50, como el juego), para que el movimiento del mapa vaya más suave. Se aplica al pulsar OK y se guarda como el resto de opciones. El juego usa siempre 32 bits de color.
 
@@ -188,7 +190,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 - Primera versión, a partir del método del repositorio Patrician3FX-Resoluciones: **dos resoluciones nuevas** (2560 x 1440 y 1920 x 1080) en lugar de 1024 x 768 y 1280 x 1024, con su texto en el propio menú de Opciones del juego.
 - Herramienta en Godot para elegir las resoluciones y generar los archivos del juego.
 
-[Unreleased]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.8.0...HEAD
+[Unreleased]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.9.0...HEAD
+[2.9.0]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.8.0...v2.9.0
 [2.8.0]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.7.1...v2.8.0
 [2.7.1]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.7.0...v2.7.1
 [2.7.0]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.6.2...v2.7.0

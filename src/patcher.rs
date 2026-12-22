@@ -203,7 +203,9 @@ pub const CAVE_KEY_SITES: [(usize, u32); 7] =
 
 /// Keys a shortcut can use: Pause, F1-F7, F9, F11, F12 and the letters but S. The others
 /// already do something (digits, Esc, Enter, Tab, arrows, F8, Ctrl+S…) or, like F10,
-/// don't reach the game as a normal key.
+/// don't reach the game as a normal key. Checked for letters (DOCUMENTACION_TECNICA §31.2):
+/// only S is read from the key table, no key handler compares the key code with a
+/// letter, and the program's only accelerator table (MFC's) uses Ctrl+C/V/X/Z.
 pub fn key_choices() -> Vec<u8> {
     let mut v = vec![0x13];
     v.extend((0x70..=0x76).chain([0x78, 0x7a, 0x7b]));

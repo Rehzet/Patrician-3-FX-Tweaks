@@ -837,3 +837,15 @@ Hasta la versión 1.0.0 la herramienta era un proyecto de Godot: había que desc
   - `gamekey` (0x44B39A, `cmp esi,0x1B; jne` → `jmp`): si el campo de texto se quedó la tecla, salta al final del manejador (0x44B89F, como hace Esc); si no, sigue igual.
 - La barra espaciadora cierra algunas ventanas, igual que Esc e Intro (0x426370, 0x434D50, 0x448B8F). Así no salta ningún atajo en una letra (M, o F5–F7 o F12 movidos a una letra, Pausa en una letra) ni la selección de grupos con los números, y un espacio escrito no cierra la ventana. Las teclas F, Pausa, Esc e Intro siguen funcionando igual mientras se escribe.
 - **Sin probar en el juego**: probado con la autoprueba y la prueba de instalar y restaurar.
+
+### 31.2 Las letras no chocan con teclas del juego (issue #26)
+
+Comprobado en `Patrician3.exe` 1.13 sin modificar:
+
+- **Tabla de teclas.** De las direcciones `0x6E26B0 + VK` de números y letras (VK 0x30–0x5A) solo se lee la de la S (0x6E2703, captura con Ctrl+S en 0x40D718). Por eso la S no se puede elegir.
+- **Manejadores de teclas.** Todas las vfunc 0x1C (tecla pulsada) de las vtables del programa comparan el código de la tecla solo con: Tab, Intro, Pausa, Esc, los números 0–9, + y − del teclado numérico (0x44B360) y 0x0D (0x459BB0). Las de los campos de texto (0x41ED40, 0x482F20) comparan Retroceso, Esc, Espacio, flechas y Supr, y se quedan la tecla mientras se escribe (§31.1).
+- **Resto del código.** Las demás comparaciones con 0x41–0x5A del código del juego (por debajo de 0x650000) son de texto: ajuste de líneas (0x4890D0), nombres y datos. Ninguna está en un manejador de teclas.
+- **Tabla de atajos de Windows.** El programa solo trae la tabla estándar de MFC: Ctrl+C, Ctrl+V, Ctrl+X, Ctrl+Z, Mayús+Supr, Ctrl+Insert, Mayús+Insert, Alt+Retroceso, F6 y Mayús+F6. No hay ninguna letra suelta.
+- La M de la carta de navegación es del mod (cueva) y los números se comparan en 0x44B3C5.
+
+**Conclusión:** todas las letras salvo la S se pueden usar como atajo; `key_choices()` no cambia.

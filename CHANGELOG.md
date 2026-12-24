@@ -6,6 +6,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 
 ## [Unreleased]
 
+### Changed
+- **Ventana más limpia**: las explicaciones de «Resoluciones del menú», «Ventana sin bordes» e «Instalar o deshacer» pasan a un icono ⓘ que se lee al pasar el ratón. Se quitan los textos de pantalla completa y de fotogramas por segundo.
+
 ### Fixed
 - **Direcciones de la parte de datos que no está en el archivo**: la herramienta ya no traduce esas direcciones a un sitio equivocado del programa (dentro de los recursos del juego); ahora las rechaza. Ningún cambio del mod caía ahí, así que no cambia nada de lo que se instala.
 

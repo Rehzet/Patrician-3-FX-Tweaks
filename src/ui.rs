@@ -125,7 +125,6 @@ pub struct App {
     drawn_restore: bool,
     drawn_extras: bool,
     drawn_keys: bool,
-    drawn_fps: bool,
     drawn_log_toggle: bool,
 }
 
@@ -219,7 +218,6 @@ impl App {
             drawn_restore: false,
             drawn_extras: false,
             drawn_keys: false,
-            drawn_fps: false,
             drawn_log_toggle: false,
         };
         app.fill_list();
@@ -433,7 +431,27 @@ impl App {
         ui.label(RichText::new(s).size(19.0).family(bold()).color(pal().heading));
     }
 
-    /// the rate to show in the "Otro" field: the installed one when it isn't a preset
+    /// A heading with an info mark beside it.
+    fn heading_info(ui: &mut egui::Ui, s: &str, tip: &str) {
+        ui.horizontal(|ui| {
+            Self::heading(ui, s);
+            Self::info(ui, tip);
+        });
+    }
+
+    /// A small circled "i" that shows `tip` while the pointer is on it.
+    fn info(ui: &mut egui::Ui, tip: &str) {
+        let (rect, resp) = ui.allocate_exact_size(Vec2::splat(16.0), egui::Sense::hover());
+        let c = if resp.hovered() { pal().accent } else { pal().dim };
+        let p = ui.painter();
+        p.circle_stroke(rect.center(), 7.0, egui::Stroke::new(1.5, c));
+        p.text(rect.center(), egui::Align2::CENTER_CENTER, "i", egui::FontId::new(11.0, bold()), c);
+        resp.on_hover_ui(|ui| {
+            ui.set_max_width(360.0);
+            ui.label(tip);
+        });
+    }
+
     fn label(ui: &mut egui::Ui, s: &str) {
         ui.add(egui::Label::new(RichText::new(s).color(pal().text)).wrap());
     }
@@ -518,20 +536,12 @@ impl App {
             }
         });
 
-        Self::heading(ui, "Resoluciones del menú");
-        match &self.modes {
-            Some(_) => Self::label(
-                ui,
-                "Las que tu pantalla no admite salen apagadas y vienen sin marcar: si las eliges en el juego, puede cerrarse.",
-            ),
-            None => Self::label(
-                ui,
-                "No he podido saber qué resoluciones admite tu pantalla: marca solo las que sepas que admite.",
-            ),
-        }
-        if self.extras.windowed && self.modes.is_some() {
-            Self::label(ui, "Sin bordes, las que son más grandes que tu pantalla salen apagadas: más abajo, en «Pantalla», se explica por qué.");
-        }
+        let tip = match (&self.modes, self.extras.windowed) {
+            (Some(_), false) => "Las que tu pantalla no admite salen apagadas y vienen sin marcar: si las eliges en el juego, puede cerrarse.",
+            (Some(_), true) => "Sin bordes, las que son más grandes que tu pantalla salen apagadas: el juego se quedaría parado en la pantalla de carga.",
+            (None, _) => "No he podido saber qué resoluciones admite tu pantalla: marca solo las que sepas que admite.",
+        };
+        Self::heading_info(ui, "Resoluciones del menú", tip);
         let mut changed = false;
         let modes = self.modes.clone();
         let windowed = self.extras.windowed;
@@ -598,9 +608,18 @@ impl App {
         Self::heading(ui, "Pantalla");
         let before = (self.extras.windowed, self.extras.borderless);
         let mut mode = before;
+        let screen = display::screen_size(&self.modes).map(|s| format!("{} x {}", s.w, s.h));
+        let window_tip = match &screen {
+            Some(s) => format!(
+                "El juego va en una ventana sin título ni borde, centrada, sin cambiar la pantalla. Puede ser tan grande como tu pantalla ({}), pero no más: con una ventana mayor, el juego se queda parado en la pantalla de carga.",
+                s
+            ),
+            None => "El juego va en una ventana sin título ni borde, centrada, sin cambiar la pantalla. Elige una resolución que no sea más grande que tu pantalla: con una ventana mayor, el juego se queda parado en la pantalla de carga.".to_string(),
+        };
         ui.horizontal(|ui| {
             ui.radio_value(&mut mode, (false, false), RichText::new("Pantalla completa").color(pal().text));
             ui.radio_value(&mut mode, (true, true), RichText::new("Ventana sin bordes").color(pal().text));
+            Self::info(ui, &window_tip);
         });
         if mode != before {
             (self.extras.windowed, self.extras.borderless) = mode;
@@ -616,30 +635,6 @@ impl App {
                 self.list_changed();
             }
         }
-        let screen = display::screen_size(&self.modes).map(|s| format!("{} x {}", s.w, s.h));
-        match (self.extras.windowed, self.extras.borderless, &screen) {
-            (false, _, _) => Self::label(ui, "El juego cambia la pantalla a la resolución elegida."),
-            (true, _, Some(s)) => Self::label(
-                ui,
-                &format!(
-                    "El juego va en una ventana sin título ni borde, centrada, sin cambiar la pantalla. Puede ser tan grande como tu pantalla ({}), pero no más: con una ventana más grande que la pantalla, el juego no puede dibujar la partida y se queda parado en la pantalla de carga. Por eso las resoluciones mayores salen apagadas.",
-                    s
-                ),
-            ),
-            (true, _, None) => Self::label(
-                ui,
-                "El juego va en una ventana sin título ni borde, centrada, sin cambiar la pantalla. Elige una resolución que no sea más grande que tu pantalla: con una ventana mayor, el juego se queda parado en la pantalla de carga.",
-            ),
-        }
-
-        Self::label(
-            ui,
-            &format!(
-                "Los fotogramas por segundo se eligen en el juego: en Opciones, la fila «Fotogramas por segundo» (antes «Profundidad de color»), con {}. Por defecto, 50, como el juego.",
-                patcher::fps_list_text()
-            ),
-        );
-        self.drawn_fps = true;
 
         Self::heading(ui, "Atajos de teclado");
         let choices = patcher::key_choices();
@@ -673,9 +668,9 @@ impl App {
         }
         self.drawn_keys = true;
 
-        Self::heading(ui, "Instalar o deshacer");
-        Self::label(
+        Self::heading_info(
             ui,
+            "Instalar o deshacer",
             &format!(
                 "Antes de cambiar nada se guarda una copia de los archivos originales en la carpeta «{}» dentro del juego. Si no se puede hacer la copia, no se instala.",
                 patcher::BACKUP_DIR
@@ -906,7 +901,7 @@ impl App {
         }
         steps.push(serde_json::json!({"step": "act", "passed": ok, "detail": detail}));
 
-        let hud_ok = self.drawn_log_toggle && self.drawn_extras && self.drawn_keys && self.drawn_fps && self.drawn_warning && self.drawn_install && self.drawn_restore;
+        let hud_ok = self.drawn_log_toggle && self.drawn_extras && self.drawn_keys && self.drawn_warning && self.drawn_install && self.drawn_restore;
         steps.push(serde_json::json!({
             "step": "hud",
             "passed": hud_ok,

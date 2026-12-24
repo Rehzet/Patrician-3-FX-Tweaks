@@ -167,14 +167,9 @@ pub const FPS_CHOICES: [(u8, &str); 11] = [
     (0, "Sin l\u{ed}mite"), (33, "30"),
 ];
 /// The order the Options show them in (stored indices).
+#[cfg(test)]
 pub const FPS_SHOWN: [usize; 11] = [10, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
-/// The rates as the Options show them: "30, 50, … 240 y sin límite".
-pub fn fps_list_text() -> String {
-    let names: Vec<String> = FPS_SHOWN.iter().map(|&i| FPS_CHOICES[i].1.to_lowercase()).collect();
-    let (last, rest) = names.split_last().expect("rates");
-    format!("{} y {}", rest.join(", "), last)
-}
 /// in the mod's area: shortest frame in ms per index, the texts and their pointers
 pub const FPSMS_VA: u32 = 0x71ce40;
 pub const FPSSTR_VA: u32 = 0x71cdb0;
@@ -2001,7 +1996,6 @@ mod tests {
         // shown in rising order, every rate once
         let shown: Vec<u32> = FPS_SHOWN.iter().map(|&i| FPS_CHOICES[i].1.parse().unwrap_or(u32::MAX)).collect();
         assert!(shown.windows(2).all(|w| w[0] < w[1]));
-        assert_eq!(fps_list_text(), "30, 50, 60, 75, 90, 100, 120, 144, 165, 240 y sin l\u{ed}mite");
         // the new row title takes the old one's room exactly
         for p in &DEPTH_PATCHES {
             assert_eq!(p.orig.len(), p.new.len(), "0x{:x}", p.va);

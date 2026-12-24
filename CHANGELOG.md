@@ -6,6 +6,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 
 ## [Unreleased]
 
+### Fixed
+- **Direcciones de la parte de datos que no está en el archivo**: la herramienta ya no traduce esas direcciones a un sitio equivocado del programa (dentro de los recursos del juego); ahora las rechaza. Ningún cambio del mod caía ahí, así que no cambia nada de lo que se instala.
+
 ## [2.9.0] - 2026-12-22
 
 ### Added

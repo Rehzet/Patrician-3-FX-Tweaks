@@ -997,7 +997,7 @@ El texto y los valores de la fila, y «siempre 32 bits» (`DEPTH_PATCHES`):
 
 En los cinco sitios el juego convertía el índice en 16 o 32 bits por píxel antes de cambiar el modo de pantalla; ahora siempre pone 32. Los menús siguen a 16 bits, como antes.
 
-`foff` (VA → posición en el archivo) admite ahora `.rdata` y `.data` (hasta `RSRC_VA`), porque el título está en `.data` (0x6A00E8 → 0x2A00E8). Ojo: `.data` solo está en el archivo hasta 0x6CD000; de 0x6CD000 a 0x716000 es memoria sin datos en el archivo, y `foff` daría para esas direcciones una posición equivocada (dentro de `.rsrc`). Ningún parche cae ahí.
+`foff` (VA → posición en el archivo) admite ahora `.rdata` y `.data`, porque el título está en `.data` (0x6A00E8 → 0x2A00E8). `.data` solo está en el archivo hasta 0x6CD000 (`DATA_FILE_END_VA`); de 0x6CD000 a 0x716000 es memoria sin datos en el archivo, y para ese tramo `foff` devuelve `None` (antes daba una posición dentro de `.rsrc`; issue #41). Los límites son constantes con nombre (`TEXT_VA`, `DATA_VA`, `DATA_RAW_SIZE`, `RSRC_RAW_SIZE`…). La prueba `section_layout_matches_the_program` los compara con las cabeceras de sección de `originales/Patrician3.exe`, y `file_offsets` comprueba que el tramo sin datos da `None` y que todas las direcciones que se parchean están en el archivo.
 
 ### 33.7. Instalación, comprobación y restauración
 

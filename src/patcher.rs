@@ -588,12 +588,26 @@ pub fn sha256(data: &[u8]) -> String {
     d.iter().map(|b| format!("{:02x}", b)).collect()
 }
 
+// Section layout of the 1.13 FX program (checked against its section headers in the
+// test `section_layout_matches_the_program`).
+pub const IMAGE_BASE: u32 = 0x400000;
+pub const TEXT_VA: u32 = 0x401000;
+pub const DATA_VA: u32 = 0x693000;
+pub const DATA_RAW_SIZE: u32 = 0x3a000;
+/// End of the part of .data stored in the file. From here to RSRC_VA .data is memory
+/// only (zero-filled at load), with no bytes in the file.
+pub const DATA_FILE_END_VA: u32 = DATA_VA + DATA_RAW_SIZE;
+pub const RSRC_RAW_SIZE: u32 = 0x7000;
+
+/// VA -> position in the file, or None where the address has no bytes in the file.
 pub fn foff(va: u32) -> Option<usize> {
-    // .text, .rdata and .data: the file mirrors memory (raw = VA - 0x400000)
-    if (0x401000..RSRC_VA).contains(&va) {
-        return Some((va - 0x400000) as usize);
+    // .text, .rdata and the stored part of .data: the file mirrors memory
+    // (raw = VA - 0x400000)
+    if (TEXT_VA..DATA_FILE_END_VA).contains(&va) {
+        return Some((va - IMAGE_BASE) as usize);
     }
-    if (RSRC_VA..RSRC_VA + 0x8000).contains(&va) {
+    // .rsrc, including the RSRC_GROW bytes the mod appends to it
+    if (RSRC_VA..RSRC_VA + RSRC_RAW_SIZE + RSRC_GROW).contains(&va) {
         return Some((va - RSRC_VA + RSRC_RAW) as usize);
     }
     None
@@ -1913,6 +1927,63 @@ mod tests {
             }
             assert!(fps_in_options(&p.data));
             assert_eq!(recover_original(&p.data), src);
+        }
+    }
+
+    /// Needs originales/Patrician3.exe, like the round trip.
+    #[test]
+    fn section_layout_matches_the_program() {
+        let d = read(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/originales/Patrician3.exe")));
+        if sha256(&d) != SHA_113_FX {
+            return;
+        }
+        let pe = u32_at(&d, 0x3c) as usize;
+        let count = u16::from_le_bytes([d[pe + 6], d[pe + 7]]) as usize;
+        let opt = u16::from_le_bytes([d[pe + 20], d[pe + 21]]) as usize;
+        let mut found = 0;
+        for i in 0..count {
+            let s = pe + 24 + opt + 40 * i;
+            let name = ascii(&d[s..s + 8]);
+            let (va, raw_size, raw) = (IMAGE_BASE + u32_at(&d, s + 12), u32_at(&d, s + 16), u32_at(&d, s + 20));
+            match name.trim_end_matches('\0') {
+                ".text" => assert_eq!((va, raw), (TEXT_VA, TEXT_VA - IMAGE_BASE)),
+                ".data" => assert_eq!((va, raw, raw_size), (DATA_VA, DATA_VA - IMAGE_BASE, DATA_RAW_SIZE)),
+                ".rsrc" => assert_eq!((va, raw, raw_size), (RSRC_VA, RSRC_RAW, RSRC_RAW_SIZE)),
+                _ => continue,
+            }
+            found += 1;
+        }
+        assert_eq!(found, 3);
+        assert_eq!(d.len(), FILE_SIZE_113);
+        assert_eq!(FILE_SIZE_113, (RSRC_RAW + RSRC_RAW_SIZE) as usize);
+    }
+
+    #[test]
+    fn file_offsets() {
+        // .data with no bytes in the file
+        assert_eq!(foff(DATA_FILE_END_VA - 1), Some(0x2ccfff));
+        for va in [DATA_FILE_END_VA, 0x6d0000, 0x700000, RSRC_VA - 1] {
+            assert_eq!(foff(va), None, "0x{:x}", va);
+        }
+        assert_eq!(foff(TEXT_VA - 1), None);
+        assert_eq!(foff(RSRC_VA), Some(RSRC_RAW as usize));
+        assert_eq!(foff(RSRC_VA + RSRC_RAW_SIZE + RSRC_GROW), None);
+        // every patched address is in the file
+        let vas = HOOKS.iter().map(|h| h.va)
+            .chain(HOOKS.iter().map(|h| CAVE_VA + h.to))
+            .chain(SITES.iter().map(|s| s.va))
+            .chain(SMALL_PATCHES.iter().chain(&M_KEY_PATCHES).chain(&SKIP_INTRO_PATCHES)
+                .chain(&WINDOWED_PATCHES).chain(&DEPTH_PATCHES).map(|p| p.va))
+            .chain(KEY_SITES.iter().map(|k| k.va))
+            .chain(MENU_HOOKS.iter().flat_map(|h| [h.va, MENU_VA + h.to]))
+            .chain([CAVE_VA, N_VA, TBL_VA, LBLPTR_VA, LBLSTR_VA, FPSPTR_VA, FPSSTR_VA, FPSMS_VA,
+                MENU_VA, BORDERLESS_VA, RESIZE_HOOK_VA]);
+        for va in vas {
+            assert!(foff(va).is_some(), "0x{:x}", va);
+        }
+        // and so is each patch's last byte
+        for p in SMALL_PATCHES.iter().chain(&DEPTH_PATCHES) {
+            assert!(foff(p.va + (p.new.len() / 2) as u32 - 1).is_some(), "0x{:x}", p.va);
         }
     }
 

@@ -6,6 +6,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 
 ## [Unreleased]
 
+## [2.9.1] - 2026-12-24
+
 ### Changed
 - **Ventana más limpia**: las explicaciones de «Resoluciones del menú», «Ventana sin bordes» e «Instalar o deshacer» pasan a un icono ⓘ que se lee al pasar el ratón. Se quitan los textos de pantalla completa y de fotogramas por segundo.
 
@@ -196,7 +198,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y e
 - Primera versión, a partir del método del repositorio Patrician3FX-Resoluciones: **dos resoluciones nuevas** (2560 x 1440 y 1920 x 1080) en lugar de 1024 x 768 y 1280 x 1024, con su texto en el propio menú de Opciones del juego.
 - Herramienta en Godot para elegir las resoluciones y generar los archivos del juego.
 
-[Unreleased]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.9.0...HEAD
+[Unreleased]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.9.1...HEAD
+[2.9.1]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.9.0...v2.9.1
 [2.9.0]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.8.0...v2.9.0
 [2.8.0]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.7.1...v2.8.0
 [2.7.1]: https://github.com/Rehzet/Patrician-3-FX-Tweaks/compare/v2.7.0...v2.7.1
